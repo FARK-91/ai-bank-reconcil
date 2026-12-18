@@ -1,21 +1,43 @@
-# AGENTS — Conciliación Bancaria Automatizada (MVP)
+AGENTS — Conciliación Bancaria Automatizada (MVP)
 
-## Contexto
-Automatización en segundo plano (sin interfaz web propia) para analistas contables y tesoreros. Detecta correos bancarios entrantes de Banesco, Mercantil y Provincial con estados de cuenta adjuntos (TXT o PDF), los transforma a formato Markdown (`.md`), los almacena vectorizados en PostgreSQL como histórico auditable y control de duplicados (base para un futuro chat con IA en el siguiente MVP), extrae los movimientos bancarios mediante IA y los carga en Odoo v18.0 vía XML-RPC como líneas de extracto listas para conciliar.
+Contexto
 
-## Stack tecnológico
-- **Lenguaje:** Python 3.12+
-- **Correo entrante y notificaciones:** IMAP / SMTP estándar
-- **Base de datos vectorial:** PostgreSQL con extensión `pgvector`
-- **Conversión y procesamiento IA:** Extracción local para TXT/PDF + API de modelo de IA agnóstica por configuración (extracción de movimientos y embeddings)
-- **Integración ERP:** `xmlrpc.client` hacia Odoo v18.0
-- **Ejecución / Despliegue:** 100% dockerizado (worker en segundo plano + PostgreSQL con `pgvector`)
+Automatización en segundo plano (sin interfaz web propia) para analistas contables y tesoreros. Obtiene estados de cuenta (TXT o PDF) de Banesco, Mercantil y Provincial mediante un switch booleano configurable por banco:
 
-## Decisiones costosas de cambiar
-- **Multi-moneda:** Aplica (soporte para cuentas en distintas divisas por banco y diario en Odoo).
-- **Multi-tenant / multi-organización:** No aplica en el MVP.
-- **Modelo de permisos o roles:** No aplica en el MVP.
-- **Offline o sincronización:** No aplica en el MVP.
+Alternativa 1 (switch = true): Descarga programada desde el portal web del banco mediante automatización headless, cubriendo credenciales, preguntas de seguridad predeterminadas y doble factor de autenticación (2FA por correo, token TOTP o SMS).
 
-## Metodología
-Flujo manual basado en `hola-ai`: `/backlog` → `/story` → `/pair`. No inventar requisitos, priorizar la solución más simple que funcione y detenerse en cada punto de control para aprobación.
+Alternativa 2 (switch = false): Recepción de estados de cuenta enviados por un humano a una bandeja de correo configurada.
+
+Los estados de cuenta obtenidos se transforman a formato Markdown (.md), se almacenan vectorizados en PostgreSQL como histórico auditable y control de duplicados (base para un futuro chat con IA en el siguiente MVP), se procesan con IA para extraer movimientos estructurados y se cargan en Odoo v18.0 vía XML-RPC como líneas de extracto listas para conciliar.
+
+Stack tecnológico
+
+Lenguaje: Python 3.12+
+
+Automatización de portales web: Playwright para Python (modo headless)
+
+Manejo de 2FA / Preguntas de seguridad: Lectura IMAP (códigos por correo), pyotp (tokens basados en semilla TOTP) y webhook ligero / reenvío a correo (códigos SMS o tokens dinámicos externos), más configuración segura de respuestas predeterminadas
+
+Correo entrante y notificaciones: IMAP / SMTP estándar
+
+Base de datos vectorial: PostgreSQL con extensión pgvector
+
+Conversión y procesamiento IA: Extracción local para TXT/PDF + API de modelo de IA agnóstica por configuración (extracción de movimientos y embeddings)
+
+Integración ERP: xmlrpc.client hacia Odoo v18.0
+
+Ejecución / Despliegue: 100% dockerizado (worker en segundo plano con Playwright + PostgreSQL con pgvector)
+
+Decisiones costosas de cambiar
+
+Multi-moneda: Aplica (soporte para cuentas en distintas divisas por banco y diario en Odoo).
+
+Multi-tenant / multi-organización: No aplica en el MVP.
+
+Modelo de permisos o roles: No aplica en el MVP.
+
+Offline o sincronización: No aplica en el MVP.
+
+Metodología
+
+Flujo manual basado en hola-ai: /backlog → /story → /pair. No inventar requisitos, priorizar la solución más simple que funcione y detenerse en cada punto de control para aprobación.
