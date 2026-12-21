@@ -1,0 +1,97 @@
+import imaplib
+import json
+import os
+import sys
+import time
+import urllib.request
+import xmlrpc.client
+
+from src.ai_adapter import AiClient
+from src.imap_adapter import ImapClient
+from src.odoo_adapter import OdooClient
+from src.sync import sync_banesco_txt
+
+
+def _build_ai_complete_fn(api_url, api_key, model):
+    def complete(prompt):
+        payload = json.dumps(
+            {
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+            }
+        ).encode("utf-8")
+        request = urllib.request.Request(
+            api_url,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=60) as response:
+            body = json.loads(response.read().decode("utf-8"))
+        return body["choices"][0]["message"]["content"]
+
+    return complete
+
+
+def _connect_imap():
+    host = os.environ["IMAP_HOST"]
+    port = int(os.environ.get("IMAP_PORT", "993"))
+    conn = imaplib.IMAP4_SSL(host, port)
+    conn.login(os.environ["IMAP_USER"], os.environ["IMAP_PASSWORD"])
+    return conn
+
+
+def _connect_odoo():
+    url = os.environ["ODOO_URL"].rstrip("/")
+    db = os.environ["ODOO_DB"]
+    user = os.environ["ODOO_USER"]
+    password = os.environ["ODOO_PASSWORD"]
+    common = xmlrpc.client.ServerProxy(f"{url}/xmlrpc/2/common")
+    uid = common.authenticate(db, user, password, {})
+    if not uid:
+        raise RuntimeError("No se pudo autenticar contra Odoo v18.0")
+    models = xmlrpc.client.ServerProxy(f"{url}/xmlrpc/2/object")
+    return OdooClient(models=models, db=db, uid=uid, password=password)
+
+
+def run_once():
+    conn = _connect_imap()
+    try:
+        imap_client = ImapClient(conn, mailbox=os.environ.get("IMAP_MAILBOX", "INBOX"))
+        ai_client = AiClient(
+            complete_fn=_build_ai_complete_fn(
+                api_url=os.environ["AI_API_URL"],
+                api_key=os.environ["AI_API_KEY"],
+                model=os.environ["AI_MODEL"],
+            )
+        )
+        odoo_client = _connect_odoo()
+        journal_id = int(os.environ["ODOO_BANESCO_JOURNAL_ID"])
+        created = sync_banesco_txt(imap_client, ai_client, odoo_client, journal_id)
+        print(f"Sync finalizado. Lineas creadas en Odoo: {created}", flush=True)
+    finally:
+        try:
+            conn.logout()
+        except Exception:
+            pass
+
+
+def main():
+    if "--once" in sys.argv:
+        run_once()
+        return
+
+    interval = int(os.environ.get("POLL_INTERVAL_SECONDS", "60"))
+    while True:
+        try:
+            run_once()
+        except Exception as exc:
+            print(f"Error en ciclo de sincronizacion: {exc}", flush=True)
+        time.sleep(interval)
+
+
+if __name__ == "__main__":
+    main()

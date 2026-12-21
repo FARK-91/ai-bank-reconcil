@@ -16,12 +16,14 @@ class ImapClient:
             _, fetch_data = self._connection.fetch(msg_id, "(RFC822)")
             raw_bytes = fetch_data[0][1]
             message = email.message_from_bytes(raw_bytes, policy=policy.default)
-            results.append({"txt_content": self._extract_txt_attachment(message)})
+            results.append(self._extract_statement_attachment(message))
         return results
 
-    def _extract_txt_attachment(self, message):
+    def _extract_statement_attachment(self, message):
         for part in message.iter_attachments():
-            filename = part.get_filename() or ""
-            if filename.lower().endswith(".txt"):
-                return part.get_payload(decode=True).decode("utf-8")
-        return None
+            filename = (part.get_filename() or "").lower()
+            if filename.endswith(".txt"):
+                return {"txt_content": part.get_payload(decode=True).decode("utf-8")}
+            if filename.endswith(".pdf"):
+                return {"pdf_content": part.get_payload(decode=True)}
+        return {"txt_content": None}

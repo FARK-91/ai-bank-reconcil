@@ -4,9 +4,9 @@
 Como analista contable, quiero enviar un estado de cuenta de Banesco en TXT a la bandeja de correo configurada y que sus movimientos se carguen automáticamente como líneas de extracto en su diario de Odoo, para tenerlos listos para conciliar sin carga manual.
 
 ## Criterios de aceptación
-- [ ] Dado que envío a la bandeja de correo configurada un mensaje nuevo con un estado de cuenta de Banesco adjunto en formato TXT, cuando la automatización procesa la bandeja, entonces todos los movimientos del archivo aparecen registrados como líneas de extracto en el diario de Banesco en Odoo v18.0 con su fecha, referencia, concepto y monto, listos para conciliar.
-- [ ] Dado que el estado de cuenta TXT de Banesco contiene abonos y cargos, cuando sus movimientos quedan registrados en Odoo v18.0, entonces los abonos aparecen con monto positivo, los cargos con monto negativo y el total de líneas creadas coincide con los movimientos del archivo.
-- [ ] Dado que llega a la bandeja configurada un mensaje sin adjunto TXT o con un archivo TXT que no contiene movimientos bancarios, cuando la automatización procesa la bandeja, entonces el mensaje se omite y no se crea ninguna línea de extracto en Odoo v18.0.
+- [x] Dado que envío a la bandeja de correo configurada un mensaje nuevo con un estado de cuenta de Banesco adjunto en formato TXT, cuando la automatización procesa la bandeja, entonces todos los movimientos del archivo aparecen registrados como líneas de extracto en el diario de Banesco en Odoo v18.0 con su fecha, referencia, concepto y monto, listos para conciliar.
+- [x] Dado que el estado de cuenta TXT de Banesco contiene abonos y cargos, cuando sus movimientos quedan registrados en Odoo v18.0, entonces los abonos aparecen con monto positivo, los cargos con monto negativo y el total de líneas creadas coincide con los movimientos del archivo.
+- [x] Dado que llega a la bandeja configurada un mensaje sin adjunto TXT o con un archivo TXT que no contiene movimientos bancarios, cuando la automatización procesa la bandeja, entonces el mensaje se omite y no se crea ninguna línea de extracto en Odoo v18.0.
 
 ## Plan de trabajo
 1. Configurar el servicio contenedorizado en segundo plano con los parámetros de conexión al buzón de correo, al proveedor de IA y a Odoo v18.0 (apuntando al diario de Banesco).
