@@ -23,3 +23,21 @@ Como analista contable, quiero enviar un estado de cuenta de Banesco en TXT a la
 
 ## Sugerencias (tú decides)
 - Ninguna por adelantado: al no existir código previo, mantenemos el flujo lineal más simple sin introducir abstracciones anticipadas para futuros bancos o canales.
+
+## Lista de pruebas aprobada
+
+| # | Prueba | Dónde se prueba | Cobertura |
+|---|---|---|---|
+| 1 | `test_carga_movimientos_de_txt_banesco_en_diario_odoo` | Servicio principal de sincronización (dobles en bordes IMAP, IA y Odoo) | Criterio 1: fecha, referencia, concepto y monto en el diario de Banesco |
+| 2 | `test_registra_abonos_positivos_cargos_negativos_y_total_exacto` | Servicio principal de sincronización | Criterio 2: abonos `+`, cargos `-`, cantidad exacta de líneas |
+| 3 | `test_omite_correo_sin_adjunto_txt_sin_crear_lineas_en_odoo` | Servicio principal de sincronización | Criterio 3: correo sin adjunto `.txt` |
+| 4 | `test_omite_txt_sin_movimientos_bancarios_sin_crear_lineas_en_odoo` | Servicio principal de sincronización | Criterio 3: `.txt` sin movimientos bancarios |
+| 5 | `test_convierte_txt_a_markdown` | Conversor TXT → Markdown | Plan: transformación de TXT a `.md` |
+| 6 | `test_adaptador_imap_descarga_adjunto_txt_de_correos_nuevos` | Adaptador IMAP | Plan: lectura de mensajes nuevos y descarga de `.txt` |
+| 7 | `test_adaptador_ia_extrae_movimientos_desde_markdown` | Adaptador de IA | Plan: extracción estructurada desde Markdown |
+| 8 | `test_adaptador_odoo_crea_lineas_de_extracto_por_xmlrpc` | Adaptador XML-RPC de Odoo | Plan: creación de líneas en diario de Banesco en Odoo v18.0 |
+
+### Verificación manual
+- Levantar el servicio contenedorizado con credenciales reales (IMAP, API de IA y Odoo v18.0).
+- Enviar un correo de prueba con un estado de cuenta TXT de Banesco a la bandeja configurada.
+- Confirmar en Odoo v18.0 que las líneas aparecen en el diario de Banesco con fecha, referencia, concepto y monto (signos correctos), listas para conciliar.

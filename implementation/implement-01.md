@@ -1,44 +1,45 @@
 # Plan de Implementación — Historia #1 (Banesco TXT → Odoo v18.0)
 
 ## Historia
-Como analista contable, quiero que al llegar un correo de Banesco con un estado de cuenta en TXT sus movimientos se carguen automáticamente como líneas de extracto en el diario correspondiente de Odoo, para tenerlos listos para conciliar sin carga manual.
+Como analista contable, quiero enviar un estado de cuenta de Banesco en TXT a la bandeja de correo configurada y que sus movimientos se carguen automáticamente como líneas de extracto en su diario de Odoo, para tenerlos listos para conciliar sin carga manual.
 
 ## Criterios de aceptación
-- [ ] Dado que llega un correo nuevo de Banesco con un estado de cuenta adjunto en formato TXT, cuando el servicio revisa la bandeja configurada, entonces todos los movimientos del archivo aparecen creados como líneas de extracto en el diario de Banesco en Odoo v18.0 con su fecha, referencia, concepto y monto, listos para conciliar.
-- [ ] Dado que el estado de cuenta TXT de Banesco contiene ingresos y egresos, cuando se registran en Odoo v18.0, entonces los créditos se reflejan con monto positivo, los débitos con monto negativo y la cantidad de líneas creadas coincide exactamente con los movimientos del archivo.
-- [ ] Dado que llega un correo de otro remitente o un correo de Banesco sin archivo adjunto TXT, cuando el servicio revisa la bandeja, entonces el correo se ignora y no se crea ninguna línea en Odoo.
+- [ ] Dado que envío a la bandeja de correo configurada un mensaje nuevo con un estado de cuenta de Banesco adjunto en formato TXT, cuando la automatización procesa la bandeja, entonces todos los movimientos del archivo aparecen registrados como líneas de extracto en el diario de Banesco en Odoo v18.0 con su fecha, referencia, concepto y monto, listos para conciliar.
+- [ ] Dado que el estado de cuenta TXT de Banesco contiene abonos y cargos, cuando sus movimientos quedan registrados en Odoo v18.0, entonces los abonos aparecen con monto positivo, los cargos con monto negativo y el total de líneas creadas coincide con los movimientos del archivo.
+- [ ] Dado que llega a la bandeja configurada un mensaje sin adjunto TXT o con un archivo TXT que no contiene movimientos bancarios, cuando la automatización procesa la bandeja, entonces el mensaje se omite y no se crea ninguna línea de extracto en Odoo v18.0.
 
 ## Plan de trabajo
-1. **Configuración base dockerizada:** preparar el entorno mínimo en Python 3.12+ dentro de Docker con variables de entorno para conexión IMAP, API de IA y Odoo v18.0 (incluyendo remitente esperado de Banesco y diario destino).
-2. **Lectura de correo (IMAP):** conectar a la bandeja de entrada para detectar correos nuevos de Banesco y descargar el adjunto `.txt`.
-3. **Conversión a Markdown:** transformar el contenido del archivo TXT descargado a formato `.md`.
-4. **Extracción con IA:** enviar el contenido `.md` al proveedor de IA configurado para obtener la lista estructurada de movimientos (`fecha`, `referencia`, `concepto`, `monto`, `saldo`).
-5. **Carga en Odoo v18.0 (XML-RPC):** conectar por `xmlrpc.client` y crear las líneas de extracto bancario en el diario configurado para Banesco.
+1. Configurar el servicio contenedorizado en segundo plano con los parámetros de conexión al buzón de correo, al proveedor de IA y a Odoo v18.0 (apuntando al diario de Banesco).
+2. Consultar por IMAP los mensajes nuevos en la bandeja configurada, descargar el adjunto cuando sea formato TXT y omitir los correos sin adjunto TXT.
+3. Transformar el contenido del estado de cuenta TXT a formato Markdown.
+4. Enviar el contenido en Markdown al modelo de IA configurado para extraer la lista estructurada de movimientos con fecha, referencia, concepto y monto con signo.
+5. Registrar los movimientos extraídos como líneas de extracto bancario en el diario de Banesco en Odoo v18.0 vía XML-RPC cuando existan movimientos válidos.
 
-## Plan de pruebas aprobado (TDD — `/pair`)
+## Lista de pruebas aprobada (TDD — `/pair`)
 
-| # | Prueba | Nivel / Componente | Cobertura |
+| # | Prueba | Dónde se prueba | Cobertura |
 |---|---|---|---|
-| 1 | `test_carga_movimientos_de_correo_banesco_txt_en_diario_odoo` | Servicio principal de sincronización (dobles en bordes IMAP, IA y Odoo) | Criterio 1 |
-| 2 | `test_registra_creditos_positivos_debitos_negativos_y_conteo_exacto` | Servicio principal de sincronización | Criterio 2 |
-| 3 | `test_ignora_correo_de_otro_remitente_sin_crear_lineas_en_odoo` | Servicio principal de sincronización | Criterio 3 |
-| 4 | `test_ignora_correo_de_banesco_sin_adjunto_txt_sin_crear_lineas` | Servicio principal de sincronización | Criterio 3 |
-| 5 | `test_adaptador_imap_descarga_adjunto_txt_de_correos_nuevos` | Adaptador IMAP | Plan (lectura IMAP) |
-| 6 | `test_adaptador_ia_extrae_movimientos_desde_markdown` | Adaptador de IA | Plan (extracción IA) |
-| 7 | `test_adaptador_odoo_crea_lineas_de_extracto_por_xmlrpc` | Adaptador XML-RPC de Odoo | Plan (carga en Odoo v18.0) |
+| 1 | `test_carga_movimientos_de_txt_banesco_en_diario_odoo` | Servicio principal de sincronización (dobles en bordes IMAP, IA y Odoo) | Criterio 1: fecha, referencia, concepto y monto en el diario de Banesco |
+| 2 | `test_registra_abonos_positivos_cargos_negativos_y_total_exacto` | Servicio principal de sincronización | Criterio 2: abonos `+`, cargos `-`, cantidad exacta de líneas |
+| 3 | `test_omite_correo_sin_adjunto_txt_sin_crear_lineas_en_odoo` | Servicio principal de sincronización | Criterio 3: correo sin adjunto `.txt` |
+| 4 | `test_omite_txt_sin_movimientos_bancarios_sin_crear_lineas_en_odoo` | Servicio principal de sincronización | Criterio 3: `.txt` sin movimientos bancarios |
+| 5 | `test_convierte_txt_a_markdown` | Conversor TXT → Markdown | Plan: transformación de TXT a `.md` |
+| 6 | `test_adaptador_imap_descarga_adjunto_txt_de_correos_nuevos` | Adaptador IMAP | Plan: lectura de mensajes nuevos y descarga de `.txt` |
+| 7 | `test_adaptador_ia_extrae_movimientos_desde_markdown` | Adaptador de IA | Plan: extracción estructurada desde Markdown |
+| 8 | `test_adaptador_odoo_crea_lineas_de_extracto_por_xmlrpc` | Adaptador XML-RPC de Odoo | Plan: creación de líneas en diario de Banesco en Odoo v18.0 |
 
 ### Verificación manual (al cerrar la lista en verde)
-- Levantar el servicio en Docker con credenciales reales (bandeja IMAP, API de IA y Odoo v18.0).
-- Enviar un correo de prueba de Banesco con un archivo `.txt` adjunto.
-- Confirmar en la interfaz de Odoo v18.0 que las líneas aparecen en el diario de Banesco con signos correctos y listas para conciliar.
+- Levantar el servicio contenedorizado con credenciales reales (IMAP, API de IA y Odoo v18.0).
+- Enviar un correo de prueba con un estado de cuenta TXT de Banesco a la bandeja configurada.
+- Confirmar en Odoo v18.0 que las líneas aparecen en el diario de Banesco con fecha, referencia, concepto y monto (signos correctos), listas para conciliar.
 
-## Fuera de alcance en esta historia
+## Fuera de alcance
 - Estados de cuenta en formato PDF (Historia #2).
-- Bancos Mercantil y Provincial (Historias #3 y #4).
-- Selección dinámica de diario o conversión para múltiples monedas (Historia #5).
-- Persistencia del Markdown y embeddings en PostgreSQL con `pgvector` (Historia #6).
-- Detección y bloqueo de estados de cuenta duplicados (Historia #7).
-- Correos de confirmación o alertas de fallo (Historias #8 y #9).
+- Switch booleano por banco y descarga automática desde el portal web de Banesco, preguntas de seguridad o 2FA (Historias #3, #4, #5 y #6).
+- Recepción o descarga para Mercantil y Provincial (Historias #7 y #8).
+- Selección dinámica de diario por múltiples divisas (Historia #9).
+- Almacenamiento vectorizado del Markdown en PostgreSQL con pgvector y control de duplicados (Historias #10 y #11).
+- Correos de confirmación de carga o alertas de error (Historias #12 y #13).
 
 ## Dinámica de ejecución (`/pair`)
 - Ciclos TDD estrictos: 1 test → rojo → código mínimo → verde → pausa para revisión.
