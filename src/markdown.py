@@ -19,7 +19,17 @@ def _table_to_markdown(table):
     return "\n".join(lines)
 
 
-def pdf_to_markdown_pages(pdf_bytes):
+def _chunk_table(table, max_rows_per_chunk):
+    header, data_rows = table[0], table[1:]
+    if len(data_rows) <= max_rows_per_chunk:
+        return [table]
+    return [
+        [header] + data_rows[i : i + max_rows_per_chunk]
+        for i in range(0, len(data_rows), max_rows_per_chunk)
+    ]
+
+
+def pdf_to_markdown_pages(pdf_bytes, max_rows_per_chunk=40):
     pages_md = []
     period = None
     with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
@@ -30,13 +40,18 @@ def pdf_to_markdown_pages(pdf_bytes):
                 if match:
                     period = match.group(1)
 
-            sections = [f"# Estado de cuenta (Página {index})"]
+            tables = [table for table in (page.extract_tables() or []) if table]
+            base_sections = [f"# Estado de cuenta (Página {index})"]
             if period:
-                sections.append(f"Período: {period}")
-            if text:
-                sections.append(text)
-            for table in page.extract_tables() or []:
-                if table:
-                    sections.append(_table_to_markdown(table))
-            pages_md.append("\n\n".join(sections))
+                base_sections.append(f"Período: {period}")
+            if tables:
+                chunked_tables = []
+                for table in tables:
+                    chunked_tables.extend(_chunk_table(table, max_rows_per_chunk))
+                for chunk in chunked_tables:
+                    pages_md.append("\n\n".join(base_sections + [_table_to_markdown(chunk)]))
+            else:
+                if text:
+                    base_sections.append(text)
+                pages_md.append("\n\n".join(base_sections))
     return pages_md

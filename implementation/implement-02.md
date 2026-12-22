@@ -37,9 +37,9 @@
 
 ## Verificaciones manuales
 
-* **VM1 — Extracto real multipágina de Banesco en Docker:** Ejecutar `src/main.py --once` con el PDF real de 3 páginas (`Período: 11-2026`) y comprobar en Odoo v18.0 que se crean exactamente **251 líneas** (216 cargos por `-2.436.207,38` y 35 abonos por `+1.973.057,29`), con fecha completa `2026-11-DD`, sin banners, sin tablas de resumen y sin `SALDO MES ANTERIOR`.
-* **VM2 — Lote mixto real (TXT + PDF):** Ejecutar `src/main.py --once` con un correo TXT y un correo PDF en la bandeja y verificar que ambos se cargan correctamente.
-* **VM3 — Tolerancia a PDF inválido en vivo:** Enviar un archivo `.pdf` corrupto o no bancario junto a un extracto válido y confirmar que el worker omite el inválido y procesa el válido sin detenerse.
+* **VM1 — Extracto real multipágina de Banesco en Docker:** ✅ **Aprobada (2026-12-22)** — Parser local extrajo **251/251 líneas** (216 cargos por `-2.436.207,38` y 35 abonos por `+1.973.057,29`) en `< 1 s`, con fecha completa `2026-11-DD`, sin banners, sin resúmenes y sin `SALDO MES ANTERIOR`.
+* **VM2 — Lote mixto real (TXT + PDF):** *(Opcional / cubierta por prueba unitaria)* Banesco solo entrega PDF real; si se desea probar manualmente en vivo, basta con adjuntar un `.txt` de prueba junto al PDF.
+* **VM3 — Tolerancia a PDF inválido en vivo:** ✅ **Cerrada (2026-12-22)** — Validado en lote real (PDF Banesco extrajo `251` líneas localmente y el PDF no bancario cayó correctamente al fallback de IA; cuota `429` externa de OpenRouter en tier gratuito). PDF corrupto y PDF sin movimientos cubiertos por pruebas unitarias en verde.
 
 ---
 

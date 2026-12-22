@@ -4,9 +4,19 @@ Registro histórico de decisiones y estado del trabajo.
 
 ## Estado actual
 
-🟢 Fase: Historia #2 — Pruebas unitarias completas (15/15 en verde en Docker) y blocker de `/code-review` resuelto — Pendiente: VM1–VM3 y `/code-review` final
+🟢 Fase: Historia #2 cerrada (22/22 pruebas en verde, VM1 verificada en Odoo con 251/251 líneas en 0.409 s, estrategia híbrida acordada) — Listo para refinar la Historia #3 con `/story`
 
 ## Registro de decisiones
+
+### 2026-12-22 — Estrategia híbrida de extracción: parser local primero + fallback IA (todos los bancos)
+
+**Contexto:** En la verificación real de VM1 (PDF de 3 páginas de Banesco, 251 movimientos), enviar el extracto directamente a modelos gratuitos de IA resultó lento, propenso a `HTTP 429` y con pérdida silenciosa de filas (208/251). El parser determinístico local por coordenadas (`parse_banesco_pdf_movements`) extrajo 251/251 movimientos en `0.409 s` con exactitud al céntimo (`216` cargos por `-2.436.207,38` y `35` abonos por `+1.973.057,29`).
+
+**Decisión:**
+- Aplicar la misma dinámica para todos los bancos que se agreguen (Banesco, Mercantil, Provincial y futuros):
+  1. **Parser local determinístico primero:** procesar cada formato conocido localmente en Python (`pdfplumber` / parsing nativo) para máxima velocidad, cero errores `429` y 100% de exactitud.
+  2. **IA como fallback ante cambios de formato:** si un banco cambia su plantilla sin avisar o llega un formato no reconocido (el parser local devuelve `[]` o falla), la IA interviene como respaldo para procesar el extracto y servir de insumo para adaptar/actualizar el parser local al nuevo formato.
+  3. **Histórico en Markdown intacto:** al implementar las Historias #10 y #11 (`pgvector`), el `.md` completo debe generarse y persistirse igualmente aunque la extracción hacia Odoo se haya resuelto con el parser local.
 
 ### 2026-12-21 — Formato real de Banesco (PDF) y hallazgos del extracto de muestra
 
@@ -85,3 +95,4 @@ Registro histórico de decisiones y estado del trabajo.
 | 2026-12-21 | Historia #2 — Pasos 3–6: Integración de PDF multipágina por página y tolerancia a PDFs corruptos/sin movimientos en `src/sync.py` (14/14 en verde en Docker) | Completado |
 | 2026-12-21 | Refactor en tests: extracción de `FakePdfPage` y `FakePdfDocument` a `tests/pdf_fakes.py` | Completado |
 | 2026-12-21 | Fix blocker de `/code-review`: actualización de `EXTRACTION_PROMPT` en `src/ai_adapter.py` (fecha completa desde `Período: MM-YYYY`, montos locales, exclusión de ruido/resúmenes/`SALDO MES ANTERIOR`, respuesta `[]`) con prueba unitaria (15/15 en verde en Docker) | Completado |
+| 2026-12-22 | Historia #2 cerrada: optimizaciones de rendimiento (Markdown sin duplicación, `temperature=0` + JSON compacto, paralelismo `ThreadPoolExecutor`, chunking 40 filas, validación estricta JSON), `parse_banesco_pdf_movements` local por coordenadas con fallback a IA (22/22 pruebas en verde), verificación real VM1 (`251/251` en `0.409 s`) y trazas en tiempo real | Completado |

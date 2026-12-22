@@ -1,3 +1,4 @@
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -266,6 +267,78 @@ class TestSyncBanescoTxt(unittest.TestCase):
         self.assertEqual(created_count, 1)
         self.assertEqual(len(ai.received_markdown), 1)
         self.assertEqual(odoo.created, [(7, valid_movements)])
+
+    def test_sync_processes_pdf_pages_in_parallel_preserving_order(self):
+        barrier = threading.Barrier(3, timeout=2.0)
+
+        class ParallelAiClient:
+            def extract_movements(self, markdown):
+                barrier.wait()
+                if "Página 1" in markdown:
+                    return [{"date": "2026-11-01", "ref": "R1", "payment_ref": "M1", "amount": 10.0}]
+                if "Página 2" in markdown:
+                    return [{"date": "2026-11-02", "ref": "R2", "payment_ref": "M2", "amount": 20.0}]
+                return [{"date": "2026-11-03", "ref": "R3", "payment_ref": "M3", "amount": 30.0}]
+
+        fake_pdf = FakePdfDocument(
+            [
+                FakePdfPage(text="Período: 11-2026\nPágina 1"),
+                FakePdfPage(text="Página 2"),
+                FakePdfPage(text="Página 3"),
+            ]
+        )
+        imap = FakeImapClient([{"pdf_content": b"%PDF-1.4 parallel"}])
+        ai = ParallelAiClient()
+        odoo = FakeOdooClient()
+
+        with patch("src.markdown.pdfplumber.open", return_value=fake_pdf):
+            created_count = sync_banesco_txt(imap, ai, odoo, journal_id=7)
+
+        self.assertEqual(created_count, 3)
+        self.assertEqual(
+            [m["ref"] for m in odoo.created[0][1]],
+            ["R1", "R2", "R3"],
+        )
+
+    def test_sync_uses_local_parser_first_and_falls_back_to_ai_when_unrecognized(self):
+        local_movements = [
+            {"date": "2026-11-02", "ref": "LOC1", "payment_ref": "PAGO", "amount": 100.0}
+        ]
+        ai_movements = [
+            {"date": "2026-11-03", "ref": "AI1", "payment_ref": "FALLBACK", "amount": -50.0}
+        ]
+
+        def fake_local_parser(pdf_bytes):
+            return local_movements if b"banesco" in pdf_bytes else []
+
+        fake_pdf = FakePdfDocument([FakePdfPage(text="Formato desconocido")])
+        imap = FakeImapClient(
+            [
+                {"pdf_content": b"%PDF-1.4 banesco"},
+                {"pdf_content": b"%PDF-1.4 unknown"},
+            ]
+        )
+        ai = FakeAiClient(ai_movements)
+        odoo = FakeOdooClient()
+
+        with patch("src.markdown.pdfplumber.open", return_value=fake_pdf):
+            created_count = sync_banesco_txt(
+                imap,
+                ai,
+                odoo,
+                journal_id=7,
+                local_pdf_parser=fake_local_parser,
+            )
+
+        self.assertEqual(created_count, 2)
+        self.assertEqual(len(ai.received_markdown), 1)
+        self.assertEqual(
+            odoo.created,
+            [
+                (7, local_movements),
+                (7, ai_movements),
+            ],
+        )
 
 
 if __name__ == "__main__":

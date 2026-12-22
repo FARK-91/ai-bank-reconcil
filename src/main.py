@@ -7,6 +7,7 @@ import urllib.request
 import xmlrpc.client
 
 from src.ai_adapter import AiClient
+from src.banesco_parser import parse_banesco_pdf_movements
 from src.imap_adapter import ImapClient
 from src.odoo_adapter import OdooClient
 from src.sync import sync_banesco_txt
@@ -17,6 +18,7 @@ def _build_ai_complete_fn(api_url, api_key, model):
         payload = json.dumps(
             {
                 "model": model,
+                "temperature": 0,
                 "messages": [{"role": "user", "content": prompt}],
             }
         ).encode("utf-8")
@@ -31,7 +33,16 @@ def _build_ai_complete_fn(api_url, api_key, model):
         )
         with urllib.request.urlopen(request, timeout=60) as response:
             body = json.loads(response.read().decode("utf-8"))
-        return body["choices"][0]["message"]["content"]
+        choice = body["choices"][0]
+        content = choice["message"].get("content")
+        if content is None:
+            raise RuntimeError(
+                f"La API de IA devolvio content=None "
+                f"(finish_reason={choice.get('finish_reason')}, "
+                f"message_keys={list(choice['message'].keys())}, "
+                f"refusal={choice['message'].get('refusal')})"
+            )
+        return content
 
     return complete
 
@@ -58,9 +69,12 @@ def _connect_odoo():
 
 
 def run_once():
+    mailbox = os.environ.get("IMAP_MAILBOX", "INBOX")
+    print(f"[IMAP] Conectando a {os.environ['IMAP_HOST']}...", flush=True)
     conn = _connect_imap()
     try:
-        imap_client = ImapClient(conn, mailbox=os.environ.get("IMAP_MAILBOX", "INBOX"))
+        print(f"[IMAP] Conectado. Buzon: {mailbox}", flush=True)
+        imap_client = ImapClient(conn, mailbox=mailbox)
         ai_client = AiClient(
             complete_fn=_build_ai_complete_fn(
                 api_url=os.environ["AI_API_URL"],
@@ -68,10 +82,18 @@ def run_once():
                 model=os.environ["AI_MODEL"],
             )
         )
+        print(f"[ODOO] Conectando a {os.environ['ODOO_URL']}...", flush=True)
         odoo_client = _connect_odoo()
+        print("[ODOO] Conectado y autenticado.", flush=True)
         journal_id = int(os.environ["ODOO_BANESCO_JOURNAL_ID"])
-        created = sync_banesco_txt(imap_client, ai_client, odoo_client, journal_id)
-        print(f"Sync finalizado. Lineas creadas en Odoo: {created}", flush=True)
+        created = sync_banesco_txt(
+            imap_client,
+            ai_client,
+            odoo_client,
+            journal_id,
+            local_pdf_parser=parse_banesco_pdf_movements,
+        )
+        print(f"[OK] Sync finalizado. Lineas creadas en Odoo: {created}", flush=True)
     finally:
         try:
             conn.logout()

@@ -1,1 +1,6 @@
 .claude/skills
+**/__pycache__/
+.env
+.env.example
+.env.local
+.env.staging
