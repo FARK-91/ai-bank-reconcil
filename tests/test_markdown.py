@@ -2,29 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from src.markdown import pdf_to_markdown_pages, txt_to_markdown
-
-
-class FakePdfPage:
-    def __init__(self, text, tables=None):
-        self._text = text
-        self._tables = tables or []
-
-    def extract_text(self, layout=False):
-        return self._text
-
-    def extract_tables(self):
-        return self._tables
-
-
-class FakePdfDocument:
-    def __init__(self, pages):
-        self.pages = pages
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc, tb):
-        return False
+from tests.pdf_fakes import FakePdfDocument, FakePdfPage
 
 
 class TestTxtToMarkdown(unittest.TestCase):

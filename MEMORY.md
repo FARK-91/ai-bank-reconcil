@@ -4,7 +4,7 @@ Registro histórico de decisiones y estado del trabajo.
 
 ## Estado actual
 
-🟢 Fase: Historia #1 cerrada (8/8 pruebas en verde, entorno Docker listo) — Listo para refinar la Historia #2 (PDF) con `/story`
+🟢 Fase: Historia #2 — Pruebas unitarias completas (15/15 en verde en Docker) y blocker de `/code-review` resuelto — Pendiente: VM1–VM3 y `/code-review` final
 
 ## Registro de decisiones
 
@@ -80,3 +80,8 @@ Registro histórico de decisiones y estado del trabajo.
 | 2026-12-18 | Aprobación del nuevo backlog (13 historias) y actualización de `AGENTS.md`, `MEMORY.md` y `BACKLOG.md` | Aprobado |
 | 2026-12-21 | Implementación TDD (`/pair`) de Historia #1 (Banesco TXT → Markdown → IA → Odoo v18.0), refactor de integración Markdown, skill `/code-review` (`Ready to commit`) y entorno Docker | Completado |
 | 2026-12-21 | Registro de aclaración de formato real de Banesco (PDF), preservación de flujo TXT y hallazgos técnicos para Historias #2, #9 y #11 | Registrado |
+| 2026-12-21 | Historia #2 — Paso 1: `pdfplumber` en `requirements.txt` y extracción de adjuntos `.pdf`/`.txt` en `src/imap_adapter.py` | Completado |
+| 2026-12-21 | Historia #2 — Paso 2: `pdf_to_markdown_pages` multipágina con propagación de período y preservación de columnas en `src/markdown.py` | Completado |
+| 2026-12-21 | Historia #2 — Pasos 3–6: Integración de PDF multipágina por página y tolerancia a PDFs corruptos/sin movimientos en `src/sync.py` (14/14 en verde en Docker) | Completado |
+| 2026-12-21 | Refactor en tests: extracción de `FakePdfPage` y `FakePdfDocument` a `tests/pdf_fakes.py` | Completado |
+| 2026-12-21 | Fix blocker de `/code-review`: actualización de `EXTRACTION_PROMPT` en `src/ai_adapter.py` (fecha completa desde `Período: MM-YYYY`, montos locales, exclusión de ruido/resúmenes/`SALDO MES ANTERIOR`, respuesta `[]`) con prueba unitaria (15/15 en verde en Docker) | Completado |

@@ -59,6 +59,26 @@ class TestAiAdapter(unittest.TestCase):
             ],
         )
 
+    def test_prompt_includes_period_date_and_exclusion_rules(self):
+        captured_prompts = []
+
+        def fake_complete(prompt):
+            captured_prompts.append(prompt)
+            return "[]"
+
+        client = AiClient(complete_fn=fake_complete)
+        client.extract_movements("# Estado de cuenta (Página 1)\n\nPeríodo: 11-2026")
+
+        prompt = captured_prompts[0]
+        self.assertIn("Período: MM-YYYY", prompt)
+        self.assertIn("YYYY-MM-DD", prompt)
+        self.assertIn("RESUMEN DE MOVIMIENTOS", prompt)
+        self.assertIn("RESUMEN DE SALDOS", prompt)
+        self.assertIn("SALDO MES ANTERIOR", prompt)
+        self.assertIn("banners", prompt)
+        self.assertIn("'.' miles, ',' decimales", prompt)
+        self.assertIn("[]", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

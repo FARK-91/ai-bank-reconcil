@@ -1,6 +1,18 @@
 import unittest
+from unittest.mock import patch
 
 from src.sync import sync_banesco_txt
+from tests.pdf_fakes import FakePdfDocument, FakePdfPage
+
+
+class FakeSequenceAiClient:
+    def __init__(self, responses):
+        self._responses = list(responses)
+        self.received_markdown = []
+
+    def extract_movements(self, markdown):
+        self.received_markdown.append(markdown)
+        return self._responses.pop(0) if self._responses else []
 
 
 class FakeImapClient:
@@ -111,6 +123,149 @@ class TestSyncBanescoTxt(unittest.TestCase):
 
         self.assertEqual(created_count, 0)
         self.assertEqual(odoo.created, [])
+
+    def test_pipeline_processes_multipage_pdf_per_page_and_creates_all_odoo_statement_lines(self):
+        page_1_movements = [
+            {
+                "date": "2026-11-01",
+                "ref": "REF001",
+                "payment_ref": "ABONO CLIENTE",
+                "amount": 1500.00,
+            }
+        ]
+        page_2_movements = [
+            {
+                "date": "2026-11-02",
+                "ref": "REF002",
+                "payment_ref": "COMISION BANCARIA",
+                "amount": -25.50,
+            }
+        ]
+        fake_pdf = FakePdfDocument(
+            [
+                FakePdfPage(
+                    text="BANESCO\nPeríodo: 11-2026\nSALDO MES ANTERIOR 1000,00",
+                    tables=[[["01", "REF001", "ABONO CLIENTE", "1500,00"]]],
+                ),
+                FakePdfPage(
+                    text="Continuación",
+                    tables=[[["02", "REF002", "COMISION BANCARIA", "-25,50"]]],
+                ),
+            ]
+        )
+        imap = FakeImapClient([{"pdf_content": b"%PDF-1.4 multipage"}])
+        ai = FakeSequenceAiClient([page_1_movements, page_2_movements])
+        odoo = FakeOdooClient()
+
+        with patch("src.markdown.pdfplumber.open", return_value=fake_pdf):
+            created_count = sync_banesco_txt(imap, ai, odoo, journal_id=7)
+
+        self.assertEqual(created_count, 2)
+        self.assertEqual(len(ai.received_markdown), 2)
+        self.assertIn("Período: 11-2026", ai.received_markdown[0])
+        self.assertIn("Período: 11-2026", ai.received_markdown[1])
+        self.assertEqual(
+            odoo.created,
+            [(7, page_1_movements + page_2_movements)],
+        )
+
+    def test_pipeline_processes_mixed_txt_and_pdf_messages_without_breaking_txt_flow(self):
+        txt_content = "2026-12-18|TXT001|PAGO CLIENTE|1500.00"
+        txt_movements = [
+            {
+                "date": "2026-12-18",
+                "ref": "TXT001",
+                "payment_ref": "PAGO CLIENTE",
+                "amount": 1500.00,
+            }
+        ]
+        pdf_movements = [
+            {
+                "date": "2026-11-01",
+                "ref": "PDF001",
+                "payment_ref": "COMISION BANCARIA",
+                "amount": -25.50,
+            }
+        ]
+        fake_pdf = FakePdfDocument(
+            [
+                FakePdfPage(
+                    text="BANESCO\nPeríodo: 11-2026",
+                    tables=[[["01", "PDF001", "COMISION BANCARIA", "-25,50"]]],
+                )
+            ]
+        )
+        imap = FakeImapClient(
+            [
+                {"txt_content": txt_content},
+                {"pdf_content": b"%PDF-1.4 single"},
+            ]
+        )
+        ai = FakeSequenceAiClient([txt_movements, pdf_movements])
+        odoo = FakeOdooClient()
+
+        with patch("src.markdown.pdfplumber.open", return_value=fake_pdf):
+            created_count = sync_banesco_txt(imap, ai, odoo, journal_id=7)
+
+        self.assertEqual(created_count, 2)
+        self.assertEqual(
+            ai.received_markdown[0],
+            "# Estado de cuenta\n\n"
+            "```text\n"
+            "2026-12-18|TXT001|PAGO CLIENTE|1500.00\n"
+            "```",
+        )
+        self.assertIn("Período: 11-2026", ai.received_markdown[1])
+        self.assertEqual(
+            odoo.created,
+            [
+                (7, txt_movements),
+                (7, pdf_movements),
+            ],
+        )
+
+    def test_pipeline_skips_pdf_without_movements_creating_no_odoo_lines(self):
+        fake_pdf = FakePdfDocument(
+            [
+                FakePdfPage(text="Documento informativo sin movimientos"),
+                FakePdfPage(text="Resumen informativo sin transacciones"),
+            ]
+        )
+        imap = FakeImapClient([{"pdf_content": b"%PDF-1.4 info only"}])
+        ai = FakeSequenceAiClient([[], []])
+        odoo = FakeOdooClient()
+
+        with patch("src.markdown.pdfplumber.open", return_value=fake_pdf):
+            created_count = sync_banesco_txt(imap, ai, odoo, journal_id=7)
+
+        self.assertEqual(created_count, 0)
+        self.assertEqual(len(ai.received_markdown), 2)
+        self.assertEqual(odoo.created, [])
+
+    def test_pipeline_skips_corrupted_or_unreadable_pdf_and_continues_processing_batch(self):
+        valid_txt = "2026-12-18|TXT002|ABONO CLIENTE|500.00"
+        valid_movements = [
+            {
+                "date": "2026-12-18",
+                "ref": "TXT002",
+                "payment_ref": "ABONO CLIENTE",
+                "amount": 500.00,
+            }
+        ]
+        imap = FakeImapClient(
+            [
+                {"pdf_content": b"not a valid pdf"},
+                {"txt_content": valid_txt},
+            ]
+        )
+        ai = FakeAiClient(valid_movements)
+        odoo = FakeOdooClient()
+
+        created_count = sync_banesco_txt(imap, ai, odoo, journal_id=7)
+
+        self.assertEqual(created_count, 1)
+        self.assertEqual(len(ai.received_markdown), 1)
+        self.assertEqual(odoo.created, [(7, valid_movements)])
 
 
 if __name__ == "__main__":
