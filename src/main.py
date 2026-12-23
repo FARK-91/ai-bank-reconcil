@@ -8,6 +8,7 @@ import xmlrpc.client
 
 from src.ai_adapter import AiClient
 from src.banesco_parser import parse_banesco_pdf_movements
+from src.banesco_portal import BanescoPortalClient
 from src.imap_adapter import ImapClient
 from src.odoo_adapter import OdooClient
 from src.sync import sync_banesco_txt
@@ -68,13 +69,38 @@ def _connect_odoo():
     return OdooClient(models=models, db=db, uid=uid, password=password)
 
 
+def _is_truthy(value):
+    return str(value or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def build_banesco_source(env, imap_factory, portal_factory):
+    if _is_truthy(env.get("BANESCO_USE_PORTAL", "false")):
+        return portal_factory()
+    return imap_factory()
+
+
 def run_once():
-    mailbox = os.environ.get("IMAP_MAILBOX", "INBOX")
-    print(f"[IMAP] Conectando a {os.environ['IMAP_HOST']}...", flush=True)
-    conn = _connect_imap()
-    try:
+    imap_conn = None
+
+    def _make_imap():
+        nonlocal imap_conn
+        mailbox = os.environ.get("IMAP_MAILBOX", "INBOX")
+        print(f"[IMAP] Conectando a {os.environ['IMAP_HOST']}...", flush=True)
+        imap_conn = _connect_imap()
         print(f"[IMAP] Conectado. Buzon: {mailbox}", flush=True)
-        imap_client = ImapClient(conn, mailbox=mailbox)
+        return ImapClient(imap_conn, mailbox=mailbox)
+
+    def _make_portal():
+        url = os.environ["BANESCO_PORTAL_URL"]
+        print(f"[PORTAL] Modo portal activado para Banesco ({url}).", flush=True)
+        return BanescoPortalClient(
+            portal_url=url,
+            username=os.environ["BANESCO_PORTAL_USER"],
+            password=os.environ["BANESCO_PORTAL_PASSWORD"],
+        )
+
+    try:
+        source = build_banesco_source(os.environ, _make_imap, _make_portal)
         ai_client = AiClient(
             complete_fn=_build_ai_complete_fn(
                 api_url=os.environ["AI_API_URL"],
@@ -87,7 +113,7 @@ def run_once():
         print("[ODOO] Conectado y autenticado.", flush=True)
         journal_id = int(os.environ["ODOO_BANESCO_JOURNAL_ID"])
         created = sync_banesco_txt(
-            imap_client,
+            source,
             ai_client,
             odoo_client,
             journal_id,
@@ -95,10 +121,11 @@ def run_once():
         )
         print(f"[OK] Sync finalizado. Lineas creadas en Odoo: {created}", flush=True)
     finally:
-        try:
-            conn.logout()
-        except Exception:
-            pass
+        if imap_conn is not None:
+            try:
+                imap_conn.logout()
+            except Exception:
+                pass
 
 
 def main():

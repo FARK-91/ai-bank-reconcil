@@ -2,6 +2,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
+from src.main import build_banesco_source
 from src.sync import sync_banesco_txt
 from tests.pdf_fakes import FakePdfDocument, FakePdfPage
 
@@ -339,6 +340,49 @@ class TestSyncBanescoTxt(unittest.TestCase):
                 (7, ai_movements),
             ],
         )
+
+    def test_switch_true_uses_portal_and_loads_movements_into_odoo(self):
+        expected_movements = [
+            {
+                "date": "2026-11-02",
+                "ref": "PORTAL001",
+                "payment_ref": "ABONO PORTAL",
+                "amount": 2500.00,
+            }
+        ]
+        portal_source = FakeImapClient([{"pdf_content": b"%PDF-1.4 portal statement"}])
+        ai = FakeAiClient([])
+        odoo = FakeOdooClient()
+
+        source = build_banesco_source(
+            {"BANESCO_USE_PORTAL": "true"},
+            imap_factory=lambda: (_ for _ in ()).throw(AssertionError("No debe usar IMAP")),
+            portal_factory=lambda: portal_source,
+        )
+        created_count = sync_banesco_txt(
+            source,
+            ai,
+            odoo,
+            journal_id=7,
+            local_pdf_parser=lambda _pdf: expected_movements,
+        )
+
+        self.assertEqual(created_count, 1)
+        self.assertEqual(ai.received_markdown, [])
+        self.assertEqual(odoo.created, [(7, expected_movements)])
+
+    def test_sync_skips_odoo_and_keeps_running_when_portal_fails_or_is_empty(self):
+        class BrokenSource:
+            def fetch_new_messages(self):
+                raise RuntimeError("Portal inaccesible")
+
+        for source in (FakeImapClient([]), BrokenSource()):
+            ai = FakeAiClient([])
+            odoo = FakeOdooClient()
+            with self.subTest(source=type(source).__name__):
+                created_count = sync_banesco_txt(source, ai, odoo, journal_id=7)
+                self.assertEqual(created_count, 0)
+                self.assertEqual(odoo.created, [])
 
 
 if __name__ == "__main__":

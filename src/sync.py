@@ -12,7 +12,11 @@ def _extract_page_movements(ai_client, msg_idx, total_messages, page_idx, total_
 
 def sync_banesco_txt(imap_client, ai_client, odoo_client, journal_id, local_pdf_parser=None):
     total_created = 0
-    messages = imap_client.fetch_new_messages()
+    try:
+        messages = imap_client.fetch_new_messages()
+    except Exception as exc:
+        print(f"[SYNC] Error al consultar origen de extractos ({exc}); se omite este ciclo.", flush=True)
+        return 0
     total_messages = len(messages)
     for idx, message in enumerate(messages, start=1):
         pdf_content = message.get("pdf_content")
