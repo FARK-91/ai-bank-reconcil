@@ -4,9 +4,27 @@ Registro histórico de decisiones y estado del trabajo.
 
 ## Estado actual
 
-🟢 Fase: Historia #4 — Implementación y pruebas unitarias completas (33/33 en verde en Docker) — Pendiente: VM1/VM2 (BanescOnline Personal), `/code-review` y commit
+🟢 Fase: Historia #4 — 33/33 pruebas unitarias en verde; descubiertos iframe `#ctl00_cp_frmAplicacion` y flujo de login en 2+ pasos reales de BanescOnline Personal (`LoginDNA.aspx` → `ContrasenaDNA.aspx`) — Pendiente: capturar selectores de Paso 3 (preguntas de seguridad) y menú *Estados de Cuenta*, adaptar `BanescoPortalClient`, validar VM1/VM2, `/code-review` y commit
 
 ## Registro de decisiones
+
+### 2026-12-29 — Hallazgos reales del login de BanescOnline Personal (Historia #4, VM2 parcial)
+
+**Contexto:** Inspección segura (sin envío de credenciales) del portal real `https://www.banesconline.com/mantis/Website/Login.aspx` desde navegador y Chromium headless en Docker.
+
+**Hallazgos confirmados:**
+- **Sin bloqueo anti-bot en pantalla de login:** Chromium headless cargó el portal correctamente.
+- **Iframe obligatorio:** todo el flujo de autenticación vive dentro de `<iframe id="ctl00_cp_frmAplicacion">`.
+- **Login multipaso (no es pantalla única):**
+  1. **Paso 1 (`CAU/inicio/LoginDNA.aspx?svc=mantis`):** campo `#txtUsuario` (`type="text"`) + botón `#bAceptar` (`type="submit"`).
+  2. **Paso 2 (`CAU/inicio/ContrasenaDNA.aspx?svc=mantis`):** campo `#txtClave` (`type="password"`, con `onpaste="return false"`) + botón `#bAceptar` (`type="submit"`).
+  3. **Paso 3 (pendiente):** pantalla de preguntas de seguridad y posteriormente menú de *Estados de Cuenta* / descarga del último PDF mensual.
+
+**Próximos pasos para la siguiente sesión:**
+1. Obtener el HTML interno (dentro del iframe) de la pantalla de **preguntas de seguridad** y del menú/botón de descarga de *Estados de Cuenta*.
+2. Actualizar `BanescoPortalClient` (`src/banesco_portal.py`) con TDD (`/pair`) para operar dentro de `page.frame_locator("#ctl00_cp_frmAplicacion")` y ejecutar el login en pasos (`#txtUsuario` → `#bAceptar` → `#txtClave` → `#bAceptar` → preguntas de seguridad).
+3. Ejecutar **VM1** real en Docker (o con mock local previo si aplica) y verificar descarga de PDF y carga en Odoo v18.0.
+4. Ejecutar `/code-review story-04` en contexto limpio, cerrar `story-04` y hacer commit.
 
 ### 2026-12-22 — Estrategia híbrida de extracción: parser local primero + fallback IA (todos los bancos)
 
@@ -98,3 +116,4 @@ Registro histórico de decisiones y estado del trabajo.
 | 2026-12-22 | Historia #2 cerrada: optimizaciones de rendimiento (Markdown sin duplicación, `temperature=0` + JSON compacto, paralelismo `ThreadPoolExecutor`, chunking 40 filas, validación estricta JSON), `parse_banesco_pdf_movements` local por coordenadas con fallback a IA (22/22 pruebas en verde), verificación real VM1 (`251/251` en `0.409 s`) y trazas en tiempo real | Completado |
 | 2026-12-23 | Historia #3 cerrada: switch `BANESCO_USE_PORTAL`, `BanescoPortalClient` con Playwright + Chromium headless en Docker (`libatomic1`), manejo seguro de fallos del portal sin detener el ciclo (27/27 pruebas en verde), VM1 y VM3 aprobadas en Docker (VM2 diferida a Historia #4) y `/code-review` `Ready to commit` | Completado |
 | 2026-12-24 | Historia #4 (`/pair`): `implementation/implement-04.md`, `parse_security_questions` (`BANESCO_SECURITY_QUESTIONS` en `src/main.py` y `.env.example`), normalización y respuesta de preguntas de seguridad con corte inmediato sin reintentos ante pregunta desconocida o rechazo en `src/banesco_portal.py` (33/33 pruebas en verde en Docker; pendiente VM1/VM2, `/code-review` y commit) | En revisión |
+| 2026-12-29 | Historia #4 (VM2 parcial): confirmados iframe `#ctl00_cp_frmAplicacion` y login real en pasos de BanescOnline Personal (`LoginDNA.aspx`: `#txtUsuario` + `#bAceptar` → `ContrasenaDNA.aspx`: `#txtClave` + `#bAceptar`); Chromium headless carga el portal sin bloqueo. Pendiente HTML de preguntas de seguridad, adaptación de `BanescoPortalClient`, VM1/VM2, `/code-review` y commit | En progreso |
