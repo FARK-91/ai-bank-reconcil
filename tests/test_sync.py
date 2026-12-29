@@ -384,6 +384,66 @@ class TestSyncBanescoTxt(unittest.TestCase):
                 self.assertEqual(created_count, 0)
                 self.assertEqual(odoo.created, [])
 
+    def test_sync_creates_no_odoo_lines_when_security_validation_fails(self):
+        from contextlib import contextmanager
+        from src.banesco_portal import BanescoPortalClient
+
+        class _Locator:
+            def __init__(self, texts):
+                self._texts = texts
+
+            def count(self):
+                return len(self._texts)
+
+            def nth(self, index):
+                class _Item:
+                    def inner_text(self_inner):
+                        return self._texts[index]
+
+                    def fill(self_inner, value):
+                        pass
+
+                return _Item()
+
+        class _FailSecurityPage:
+            def goto(self, url, timeout=30000):
+                pass
+
+            def fill(self, selector, value):
+                pass
+
+            def click(self, selector):
+                pass
+
+            def locator(self, selector):
+                if selector == ".security-question-label":
+                    return _Locator(["¿Pregunta no configurada?"])
+                return _Locator([])
+
+        class _Browser:
+            def new_page(self):
+                return _FailSecurityPage()
+
+        @contextmanager
+        def fake_browser_factory():
+            yield _Browser()
+
+        portal = BanescoPortalClient(
+            portal_url="https://www.banesconline.com/mantis/Website/Login.aspx",
+            username="usuario_demo",
+            password="clave_demo",
+            browser_factory=fake_browser_factory,
+            security_answers={"¿Cuál es tu ciudad?": "Caracas"},
+        )
+        ai = FakeAiClient([])
+        odoo = FakeOdooClient()
+
+        created_count = sync_banesco_txt(portal, ai, odoo, journal_id=7)
+
+        self.assertEqual(created_count, 0)
+        self.assertEqual(ai.received_markdown, [])
+        self.assertEqual(odoo.created, [])
+
 
 if __name__ == "__main__":
     unittest.main()

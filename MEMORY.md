@@ -4,7 +4,7 @@ Registro histórico de decisiones y estado del trabajo.
 
 ## Estado actual
 
-🟢 Fase: Historia #3 cerrada (27/27 pruebas en verde, Playwright + Chromium headless en Docker, VM1/VM3 aprobadas, `/code-review` `Ready to commit`) — Listo para refinar la Historia #4 (preguntas de seguridad) con `/story`
+🟢 Fase: Historia #4 — Implementación y pruebas unitarias completas (33/33 en verde en Docker) — Pendiente: VM1/VM2 (BanescOnline Personal), `/code-review` y commit
 
 ## Registro de decisiones
 
@@ -97,3 +97,4 @@ Registro histórico de decisiones y estado del trabajo.
 | 2026-12-21 | Fix blocker de `/code-review`: actualización de `EXTRACTION_PROMPT` en `src/ai_adapter.py` (fecha completa desde `Período: MM-YYYY`, montos locales, exclusión de ruido/resúmenes/`SALDO MES ANTERIOR`, respuesta `[]`) con prueba unitaria (15/15 en verde en Docker) | Completado |
 | 2026-12-22 | Historia #2 cerrada: optimizaciones de rendimiento (Markdown sin duplicación, `temperature=0` + JSON compacto, paralelismo `ThreadPoolExecutor`, chunking 40 filas, validación estricta JSON), `parse_banesco_pdf_movements` local por coordenadas con fallback a IA (22/22 pruebas en verde), verificación real VM1 (`251/251` en `0.409 s`) y trazas en tiempo real | Completado |
 | 2026-12-23 | Historia #3 cerrada: switch `BANESCO_USE_PORTAL`, `BanescoPortalClient` con Playwright + Chromium headless en Docker (`libatomic1`), manejo seguro de fallos del portal sin detener el ciclo (27/27 pruebas en verde), VM1 y VM3 aprobadas en Docker (VM2 diferida a Historia #4) y `/code-review` `Ready to commit` | Completado |
+| 2026-12-24 | Historia #4 (`/pair`): `implementation/implement-04.md`, `parse_security_questions` (`BANESCO_SECURITY_QUESTIONS` en `src/main.py` y `.env.example`), normalización y respuesta de preguntas de seguridad con corte inmediato sin reintentos ante pregunta desconocida o rechazo en `src/banesco_portal.py` (33/33 pruebas en verde en Docker; pendiente VM1/VM2, `/code-review` y commit) | En revisión |

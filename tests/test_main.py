@@ -1,6 +1,6 @@
 import unittest
 
-from src.main import build_banesco_source
+from src.main import build_banesco_source, parse_security_questions
 
 
 class TestMainSwitch(unittest.TestCase):
@@ -24,6 +24,23 @@ class TestMainSwitch(unittest.TestCase):
 
         self.assertIs(source, imap_sentinel)
         self.assertEqual(calls, ["imap"])
+
+    def test_portal_config_parses_security_questions_from_env(self):
+        self.assertEqual(parse_security_questions({}), {})
+        self.assertEqual(
+            parse_security_questions(
+                {
+                    "BANESCO_SECURITY_QUESTIONS": (
+                        '{"¿Cuál es tu ciudad?": "Caracas", '
+                        '"¿Nombre de tu mascota?": "Max"}'
+                    )
+                }
+            ),
+            {
+                "¿Cuál es tu ciudad?": "Caracas",
+                "¿Nombre de tu mascota?": "Max",
+            },
+        )
 
 
 if __name__ == "__main__":

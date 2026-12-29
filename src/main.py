@@ -73,6 +73,16 @@ def _is_truthy(value):
     return str(value or "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def parse_security_questions(env):
+    raw = (env.get("BANESCO_SECURITY_QUESTIONS") or "").strip()
+    if not raw:
+        return {}
+    parsed = json.loads(raw)
+    if not isinstance(parsed, dict):
+        raise ValueError("BANESCO_SECURITY_QUESTIONS debe ser un objeto JSON {pregunta: respuesta}.")
+    return parsed
+
+
 def build_banesco_source(env, imap_factory, portal_factory):
     if _is_truthy(env.get("BANESCO_USE_PORTAL", "false")):
         return portal_factory()
@@ -97,6 +107,7 @@ def run_once():
             portal_url=url,
             username=os.environ["BANESCO_PORTAL_USER"],
             password=os.environ["BANESCO_PORTAL_PASSWORD"],
+            security_answers=parse_security_questions(os.environ),
         )
 
     try:
