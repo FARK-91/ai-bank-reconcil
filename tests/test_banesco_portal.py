@@ -29,16 +29,26 @@ class FakeDownloadContext:
 
 
 class FakeLocator:
-    def __init__(self, texts=None, page=None, selector=None):
+    def __init__(self, texts=None, page=None, selector=None, on_click=None):
         self._texts = list(texts or [])
         self._page = page
         self._selector = selector
+        self._on_click = on_click
 
     def count(self):
         return len(self._texts)
 
     def nth(self, index):
         return FakeLocatorItem(self._texts[index], self._page, self._selector, index)
+
+    def fill(self, value):
+        self._page.actions.append(("fill", self._selector, value))
+
+    def click(self):
+        if self._on_click:
+            self._on_click(self._selector)
+        else:
+            self._page.actions.append(("click", self._selector))
 
 
 class FakeLocatorItem:
@@ -55,16 +65,35 @@ class FakeLocatorItem:
         self._page.actions.append(("fill", f"{self._selector}[{self._index}]", value))
 
 
+class FakeFrame:
+    def __init__(self, page, questions=None, security_error=False):
+        self._page = page
+        self._questions = list(questions or [])
+        self._security_error = security_error
+
+    def locator(self, selector):
+        if selector == "#lblPrimeraP, #lblSegundaP":
+            return FakeLocator(self._questions, self._page, selector)
+        if selector == "#txtPrimeraR, #txtSegundaR":
+            return FakeLocator(["" for _ in self._questions], self._page, selector)
+        if selector == ".security-error" and self._security_error:
+            return FakeLocator(["Respuesta incorrecta"], self._page, selector)
+        return FakeLocator([], self._page, selector, on_click=self._page.click)
+
+
 class FakePage:
     def __init__(self, pdf_bytes, questions=None, security_error=False):
         self.actions = []
         self._pdf_bytes = pdf_bytes
         self.downloads = []
-        self._questions = list(questions or [])
-        self._security_error = security_error
+        self._frame = FakeFrame(self, questions=questions, security_error=security_error)
 
     def goto(self, url, timeout=30000):
         self.actions.append(("goto", url))
+
+    def frame_locator(self, selector):
+        self.actions.append(("frame_locator", selector))
+        return self._frame
 
     def fill(self, selector, value):
         self.actions.append(("fill", selector, value))
@@ -73,13 +102,7 @@ class FakePage:
         self.actions.append(("click", selector))
 
     def locator(self, selector):
-        if selector == ".security-question-label":
-            return FakeLocator(self._questions, self, selector)
-        if selector == ".security-answer-input":
-            return FakeLocator(["" for _ in self._questions], self, selector)
-        if selector == ".security-error" and self._security_error:
-            return FakeLocator(["Respuesta incorrecta"], self, selector)
-        return FakeLocator([], self, selector)
+        return self._frame.locator(selector)
 
     def expect_download(self, timeout=30000):
         self.actions.append(("expect_download",))
@@ -199,10 +222,44 @@ class TestBanescoPortalClient(unittest.TestCase):
 
         self.assertEqual(messages, [{"pdf_content": pdf_bytes}])
         self.assertTrue(browser.closed)
-        self.assertIn(("fill", ".security-answer-input[0]", "Caracas"), page.actions)
-        self.assertIn(("fill", ".security-answer-input[1]", "Max"), page.actions)
-        self.assertIn(("click", "#btnResponder"), page.actions)
+        self.assertIn(("fill", "#txtPrimeraR, #txtSegundaR[0]", "Caracas"), page.actions)
+        self.assertIn(("fill", "#txtPrimeraR, #txtSegundaR[1]", "Max"), page.actions)
+        self.assertEqual(page.actions.count(("click", "#bAceptar")), 3)
         self.assertIn(("expect_download",), page.actions)
+
+    def test_portal_client_executes_multistep_login_inside_iframe(self):
+        pdf_bytes = b"%PDF-1.4 iframe multistep"
+        page = FakePage(pdf_bytes)
+        browser = FakeBrowser(page)
+
+        @contextmanager
+        def fake_browser_factory():
+            try:
+                yield browser
+            finally:
+                browser.close()
+
+        client = BanescoPortalClient(
+            portal_url="https://www.banesconline.com/mantis/Website/Login.aspx",
+            username="usuario_demo",
+            password="clave_demo",
+            browser_factory=fake_browser_factory,
+        )
+
+        messages = client.fetch_new_messages()
+
+        self.assertEqual(messages, [{"pdf_content": pdf_bytes}])
+        self.assertEqual(
+            page.actions[:6],
+            [
+                ("goto", "https://www.banesconline.com/mantis/Website/Login.aspx"),
+                ("frame_locator", "#ctl00_cp_frmAplicacion"),
+                ("fill", "#txtUsuario", "usuario_demo"),
+                ("click", "#bAceptar"),
+                ("fill", "#txtClave", "clave_demo"),
+                ("click", "#bAceptar"),
+            ],
+        )
 
     def test_portal_client_skips_security_step_when_not_prompted(self):
         pdf_bytes = b"%PDF-1.4 statement without security step"
@@ -227,7 +284,7 @@ class TestBanescoPortalClient(unittest.TestCase):
         messages = client.fetch_new_messages()
 
         self.assertEqual(messages, [{"pdf_content": pdf_bytes}])
-        self.assertNotIn(("click", "#btnResponder"), page.actions)
+        self.assertEqual(page.actions.count(("click", "#bAceptar")), 2)
         self.assertIn(("click", "text=Estados de Cuenta"), page.actions)
         self.assertIn(("expect_download",), page.actions)
 
@@ -258,7 +315,7 @@ class TestBanescoPortalClient(unittest.TestCase):
             [a for a in page.actions if a[0] == "goto"],
             [("goto", "https://www.banesconline.com/mantis/Website/Login.aspx")],
         )
-        self.assertNotIn(("click", "#btnResponder"), page.actions)
+        self.assertEqual(page.actions.count(("click", "#bAceptar")), 2)
         self.assertNotIn(("click", "text=Estados de Cuenta"), page.actions)
 
     def test_portal_client_aborts_without_retry_when_security_answer_is_rejected(self):
@@ -288,7 +345,7 @@ class TestBanescoPortalClient(unittest.TestCase):
 
         self.assertEqual(messages, [])
         self.assertTrue(browser.closed)
-        self.assertEqual(page.actions.count(("click", "#btnResponder")), 1)
+        self.assertEqual(page.actions.count(("click", "#bAceptar")), 3)
         self.assertNotIn(("click", "text=Estados de Cuenta"), page.actions)
         self.assertNotIn(("expect_download",), page.actions)
 

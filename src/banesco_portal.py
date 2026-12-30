@@ -3,12 +3,13 @@ from pathlib import Path
 import unicodedata
 
 DEFAULT_SELECTORS = {
+    "login_iframe": "#ctl00_cp_frmAplicacion",
     "username": "#txtUsuario",
     "password": "#txtClave",
     "submit": "#bAceptar",
-    "security_question_label": ".security-question-label",
-    "security_answer_input": ".security-answer-input",
-    "security_submit": "#btnResponder",
+    "security_question_label": "#lblPrimeraP, #lblSegundaP",
+    "security_answer_input": "#txtPrimeraR, #txtSegundaR",
+    "security_submit": "#bAceptar",
     "security_error": ".security-error",
     "statements_menu": "text=Estados de Cuenta",
     "download_latest": "text=Descargar",
@@ -54,18 +55,18 @@ class BanescoPortalClient:
             _normalize_question(q): a for q, a in (security_answers or {}).items()
         }
 
-    def _answer_security_questions(self, page):
-        labels = page.locator(self._selectors["security_question_label"])
+    def _answer_security_questions(self, frame):
+        labels = frame.locator(self._selectors["security_question_label"])
         count = labels.count()
         if not count:
             return
-        inputs = page.locator(self._selectors["security_answer_input"])
+        inputs = frame.locator(self._selectors["security_answer_input"])
         for index in range(count):
             question_text = labels.nth(index).inner_text()
             answer = self._security_answers[_normalize_question(question_text)]
             inputs.nth(index).fill(answer)
-        page.click(self._selectors["security_submit"])
-        if page.locator(self._selectors["security_error"]).count():
+        frame.locator(self._selectors["security_submit"]).click()
+        if frame.locator(self._selectors["security_error"]).count():
             raise RuntimeError("Respuesta de seguridad rechazada por el portal.")
 
     def fetch_new_messages(self):
@@ -73,10 +74,12 @@ class BanescoPortalClient:
             with self._browser_factory() as browser:
                 page = browser.new_page()
                 page.goto(self._portal_url, timeout=self._timeout_ms)
-                page.fill(self._selectors["username"], self._username)
-                page.fill(self._selectors["password"], self._password)
-                page.click(self._selectors["submit"])
-                self._answer_security_questions(page)
+                frame = page.frame_locator(self._selectors["login_iframe"])
+                frame.locator(self._selectors["username"]).fill(self._username)
+                frame.locator(self._selectors["submit"]).click()
+                frame.locator(self._selectors["password"]).fill(self._password)
+                frame.locator(self._selectors["submit"]).click()
+                self._answer_security_questions(frame)
                 page.click(self._selectors["statements_menu"])
                 with page.expect_download(timeout=self._timeout_ms) as download_info:
                     page.click(self._selectors["download_latest"])

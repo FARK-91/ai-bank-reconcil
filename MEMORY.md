@@ -4,9 +4,40 @@ Registro histórico de decisiones y estado del trabajo.
 
 ## Estado actual
 
-🟢 Fase: Historia #4 — 33/33 pruebas unitarias en verde; descubiertos iframe `#ctl00_cp_frmAplicacion` y flujo de login en 2+ pasos reales de BanescOnline Personal (`LoginDNA.aspx` → `ContrasenaDNA.aspx`) — Pendiente: capturar selectores de Paso 3 (preguntas de seguridad) y menú *Estados de Cuenta*, adaptar `BanescoPortalClient`, validar VM1/VM2, `/code-review` y commit
+🟢 Fase: Historia #4 — `BanescoPortalClient` adaptado al iframe `#ctl00_cp_frmAplicacion`, login multipaso y selectores reales de `AU_ValDNA.aspx` (34/34 pruebas unitarias en verde en Docker) — Pendiente: HTML del menú *Estados de Cuenta* / descarga PDF, validar VM1/VM2, `/code-review` y commit
 
 ## Registro de decisiones
+
+### 2026-12-30 — Gobernanza Gate 0 y repositorio `treasury-contracts` (`validacion-track-a.md`)
+
+**Contexto:** Project Management formalizó la coordinación operativa con Track B (MVP 2) mediante `validacion-track-a.md`, definiendo cómo congelar el contrato compartido sin frenar la Historia #4 ni el backlog actual de 13 historias.
+
+**Decisiones clave para futuras historias (#9, #10 y #11):**
+- **Repositorio compartido ultraliviano `treasury-contracts`:** paquete Python mínimo (solo **Pydantic**, sin lógica de negocio ni dependencias pesadas) instalado por tag de Git (`v1.0.0`) que contendrá `CONTRACT-GATE0.md`, `sql/ingestion_v1.sql`, `models.py` (`BankMovementContract`, `StatementDocContract`) y `hashing.py` (`compute_dedup_hash()`).
+- **Flujo Contract-First (sin bloquear Track A):** Track B redactará el PR inicial dentro de su Historia #1; Track A realizará revisión técnica obligatoria (30–45 min) y PM congelará `v1.0.0`. Track A adoptará el paquete recién al iniciar las Historias `#9`, `#10` y `#11`.
+- **Propiedad estricta en PostgreSQL (`pgvector`):**
+  - Esquema **`ingestion`** (propiedad de Track A, rol `svc_ingestion`, migraciones `alembic_version_ingestion`): tablas `bank_movements`, `statement_documents` (`.md` + embeddings), `bank_accounts` y `sync_runs`. Track B solo tendrá `SELECT`.
+  - Esquema **`reconciliation`**: privado de Track B.
+- **5 puntos críticos que Track A debe validar en el PR de `treasury-contracts`:**
+  1. Tipo y captura de `erp_statement_line_id` (ID retornado por `account.bank.statement.line` vía XML-RPC).
+  2. Formato de `bank_account_number` y `currency` (Historia #9).
+  3. Estructura del `.md` completo y dimensión de embeddings en `pgvector` (Historia #10).
+  4. Regla determinística de `compute_dedup_hash()` en `hashing.py` (Historia #11), contemplando referencias repetidas el mismo día (pagos móviles/comisiones o `00000000000`).
+  5. Precisión decimal (`NUMERIC(18,2)`) y convención de signos (cargos negativos / abonos positivos).
+- **Aislamiento en Odoo Staging:** Track A deberá confirmar su diario bancario exclusivo para pruebas de ingesta, separado del diario de conciliación de Track B.
+
+### 2026-12-29 — Arranque en paralelo del Track B (MVP 2: Webapp + Agente IA de Conciliación) y alineación con Track A (MVP 1)
+
+**Contexto:** Se inicia en paralelo un segundo frente con equipo dedicado (**Track B / MVP 2**) para construir una Webapp con Agente de IA conectado por API Token que permitirá al área de tesorería visualizar movimientos bancarios, facturas/documentos fiscales y pagos registrados, recibir la alternativa más probable de conciliación y ejecutar la conciliación definitiva directamente en el ERP (iniciando con Odoo v18.0 bajo una arquitectura agnóstica y parametrizable para futuros ERPs). Ver especificación completa en `plan-tesoreria.md`.
+
+**Impacto sobre el equipo de MVP 1 (Track A):**
+- **Alcance sin cambios y cero bloqueos:** El backlog actual de 13 historias del MVP 1 (cierre de Historia #4, portales de Banesco/Mercantil/Provincial, 2FA, e Historias #9, #10 y #11) **se mantiene intacto y continúa sin interrupciones ni bloqueos**. Track B trabajará desacoplado usando *seeds* de prueba y diarios separados en Odoo Staging hasta los puntos de integración acordados.
+- **Puntos de convergencia (Contract-First — Gate 0):** Para integrar ambos frentes sin retrabajo cuando Track A cierre las Historias `#9`, `#10` y `#11`, ambos equipos acordarán un contrato mínimo en PostgreSQL (esquemas separados `ingestion.*` vs. `reconciliation.*`) que contemple:
+  1. Persistencia del ID nativo devuelto por Odoo al crear cada línea (`erp_statement_line_id` de `account.bank.statement.line`), indispensable para que Track B ejecute la conciliación definitiva sobre la línea exacta.
+  2. Campos de identificación de cuenta y divisa (`bank_account_number`, `currency`) alineados con la Historia #9.
+  3. Persistencia intacta del `.md` completo y embeddings en `pgvector` (Historia #10) y del hash de deduplicación compuesto (Historia #11).
+  4. Uso de diarios bancarios separados en Odoo Staging para evitar colisiones entre pruebas de ingesta (Track A) y pruebas de conciliación transaccional (Track B).
+- **Invitación a propuestas de mejora desde Track A:** Se invita al equipo del MVP 1 a proponer mejoras técnicas o ajustes oportunos sobre su implementación actual (por ejemplo, exponer funciones del pipeline para invocación asíncrona/cola además de `--once`, enriquecer metadatos al persistir `.md` en `pgvector` o capturar el `erp_statement_line_id` en `OdooClient`) siempre que agreguen valor y faciliten la convergencia con el MVP 2 sin comprometer las entregas actuales.
 
 ### 2026-12-29 — Hallazgos reales del login de BanescOnline Personal (Historia #4, VM2 parcial)
 
@@ -117,3 +148,6 @@ Registro histórico de decisiones y estado del trabajo.
 | 2026-12-23 | Historia #3 cerrada: switch `BANESCO_USE_PORTAL`, `BanescoPortalClient` con Playwright + Chromium headless en Docker (`libatomic1`), manejo seguro de fallos del portal sin detener el ciclo (27/27 pruebas en verde), VM1 y VM3 aprobadas en Docker (VM2 diferida a Historia #4) y `/code-review` `Ready to commit` | Completado |
 | 2026-12-24 | Historia #4 (`/pair`): `implementation/implement-04.md`, `parse_security_questions` (`BANESCO_SECURITY_QUESTIONS` en `src/main.py` y `.env.example`), normalización y respuesta de preguntas de seguridad con corte inmediato sin reintentos ante pregunta desconocida o rechazo en `src/banesco_portal.py` (33/33 pruebas en verde en Docker; pendiente VM1/VM2, `/code-review` y commit) | En revisión |
 | 2026-12-29 | Historia #4 (VM2 parcial): confirmados iframe `#ctl00_cp_frmAplicacion` y login real en pasos de BanescOnline Personal (`LoginDNA.aspx`: `#txtUsuario` + `#bAceptar` → `ContrasenaDNA.aspx`: `#txtClave` + `#bAceptar`); Chromium headless carga el portal sin bloqueo. Pendiente HTML de preguntas de seguridad, adaptación de `BanescoPortalClient`, VM1/VM2, `/code-review` y commit | En progreso |
+| 2026-12-29 | Aprobación de estrategia Dual-Track (`plan-tesoreria.md`): arranque en paralelo de Track B (MVP 2 — Webapp + Agente IA + Conciliación Transaccional) con equipo independiente; alcance de Track A (MVP 1) sin cambios y definición de puntos de convergencia Gate 0 | Registrado |
+| 2026-12-29 | Historia #4 (`/pair`): adaptación de `BanescoPortalClient` a `frame_locator("#ctl00_cp_frmAplicacion")`, login multipaso (`#txtUsuario` → `#bAceptar` → `#txtClave` → `#bAceptar`) y selectores reales de `AU_ValDNA.aspx` (`#lblPrimeraP, #lblSegundaP`, `#txtPrimeraR, #txtSegundaR`, `#bAceptar`); 34/34 pruebas en verde en Docker | En progreso |
+| 2026-12-30 | Registro de gobernanza Gate 0 y repositorio `treasury-contracts` (`validacion-track-a.md`) para futuras Historias #9, #10 y #11: esquema `ingestion` propiedad de Track A, 5 puntos de validación del PR y aislamiento de diarios en Odoo Staging | Registrado |
