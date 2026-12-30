@@ -8,6 +8,25 @@ Registro histórico de decisiones y estado del trabajo.
 
 ## Registro de decisiones
 
+### 2026-12-30 — Registro de revisiones en `code-review/`
+
+**Contexto:** Mantener trazabilidad de los resultados de `/code-review` alineada con `story/` e `implementation/`.
+
+**Decisión:**
+- Guardar cada revisión de `/code-review` en el directorio `code-review/` como `review-XX.md`, correspondiente a `implementation/implement-XX.md` y `story/story-XX.md`.
+- Se crearon `code-review/review-01.md`, `review-02.md`, `review-03.md` y `review-05.md` con las revisiones realizadas.
+- Regla registrada en `AGENTS.md`.
+
+### 2026-12-30 — Regla de arquitectura obligatoria: Puertos Puros (Preparación Core Protegido)
+
+**Contexto:** Se levanta la pausa de Track A y Track B. Ambos MVPs se desplegarán en servidores propios con Docker sin cambiar alcance, cronograma ni backlog. Tras culminar ambos MVPs, la lógica *core* migrará a una arquitectura protegida (**Stateless Core API + Edge Ligero**, documentada en `plan-tesoreria-protegido.md`).
+
+**Decisión (aplicación Track A — MVP 1 Ingesta):**
+- Toda lógica de alto valor (*core*) debe vivir detrás de puertos puros en Python que reciban y devuelvan **únicamente modelos Pydantic**.
+- Continuar sin interrupción con el cierre de la Historia #4 (BanescOnline).
+- Una vez cerrada la Historia #4, encapsular los parsers locales (`parse_banesco_pdf_movements`), la generación de Markdown y el fallback de IA detrás del puerto puro `StatementExtractionPort`.
+- **Criterio para `/code-review`:** ningún archivo en `core_parsing`, `core_reconciliation` o `core_agent` puede importar `psycopg`, `sqlalchemy`, `xmlrpc` ni `playwright`.
+
 ### 2026-12-29 — Hallazgos reales del login de BanescOnline Personal (Historia #4, VM2 parcial)
 
 **Contexto:** Inspección segura (sin envío de credenciales) del portal real `https://www.banesconline.com/mantis/Website/Login.aspx` desde navegador y Chromium headless en Docker.
@@ -117,3 +136,6 @@ Registro histórico de decisiones y estado del trabajo.
 | 2026-12-23 | Historia #3 cerrada: switch `BANESCO_USE_PORTAL`, `BanescoPortalClient` con Playwright + Chromium headless en Docker (`libatomic1`), manejo seguro de fallos del portal sin detener el ciclo (27/27 pruebas en verde), VM1 y VM3 aprobadas en Docker (VM2 diferida a Historia #4) y `/code-review` `Ready to commit` | Completado |
 | 2026-12-24 | Historia #4 (`/pair`): `implementation/implement-04.md`, `parse_security_questions` (`BANESCO_SECURITY_QUESTIONS` en `src/main.py` y `.env.example`), normalización y respuesta de preguntas de seguridad con corte inmediato sin reintentos ante pregunta desconocida o rechazo en `src/banesco_portal.py` (33/33 pruebas en verde en Docker; pendiente VM1/VM2, `/code-review` y commit) | En revisión |
 | 2026-12-29 | Historia #4 (VM2 parcial): confirmados iframe `#ctl00_cp_frmAplicacion` y login real en pasos de BanescOnline Personal (`LoginDNA.aspx`: `#txtUsuario` + `#bAceptar` → `ContrasenaDNA.aspx`: `#txtClave` + `#bAceptar`); Chromium headless carga el portal sin bloqueo. Pendiente HTML de preguntas de seguridad, adaptación de `BanescoPortalClient`, VM1/VM2, `/code-review` y commit | En progreso |
+| 2026-12-30 | Registro de **Regla de Puertos Puros** (`StatementExtractionPort` + modelos Pydantic tras cerrar Historia #4) en `AGENTS.md` y `MEMORY.md` | Registrado |
+| 2026-12-30 | Revisión y aprobación de **Contrato Gate 0 (`treasury-contracts` tag `v1.0.0`)** de Track B (signos, `vector(1536)`, `occurrence_index` en `compute_dedup_hash()`, normalización de `currency`; 5/5 pruebas unitarias en verde). Pendiente cerrar Historia #4 y luego encapsular `StatementExtractionPort` | Aprobado |
+| 2026-12-30 | Historia #4 (hallazgo real): confirmados selectores de preguntas (`#lblPrimeraP/#lblSegundaP`, `#txtPrimeraR/#txtSegundaR`, `#bAceptar`) y descarga (`#m_11` → `Consultar.aspx` → `#ctl00_cp_wz_ddlmes` → `#ctl00_cp_wz_btnNext`), logging de preguntas no configuradas y fix de `FrameLocator` (33/33 pruebas en verde). Orden real confirmado: `#txtUsuario` → `#bAceptar` → **preguntas de seguridad** → `#txtClave` → `#bAceptar`. VM1 en espera | En pausa |

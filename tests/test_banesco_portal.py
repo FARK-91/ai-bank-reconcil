@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from src.banesco_portal import BanescoPortalClient
+from src.otp_provider import generate_totp_code
 
 
 class FakeDownload:
@@ -56,12 +57,14 @@ class FakeLocatorItem:
 
 
 class FakePage:
-    def __init__(self, pdf_bytes, questions=None, security_error=False):
+    def __init__(self, pdf_bytes, questions=None, security_error=False, two_factor=False, two_factor_error=False):
         self.actions = []
         self._pdf_bytes = pdf_bytes
         self.downloads = []
         self._questions = list(questions or [])
         self._security_error = security_error
+        self._two_factor = two_factor
+        self._two_factor_error = two_factor_error
 
     def goto(self, url, timeout=30000):
         self.actions.append(("goto", url))
@@ -73,12 +76,16 @@ class FakePage:
         self.actions.append(("click", selector))
 
     def locator(self, selector):
-        if selector == ".security-question-label":
+        if selector == "#lblPrimeraP, #lblSegundaP":
             return FakeLocator(self._questions, self, selector)
-        if selector == ".security-answer-input":
+        if selector == "#txtPrimeraR, #txtSegundaR":
             return FakeLocator(["" for _ in self._questions], self, selector)
-        if selector == ".security-error" and self._security_error:
+        if selector == "#Informacion1_lblTitulo, .security-error" and self._security_error:
             return FakeLocator(["Respuesta incorrecta"], self, selector)
+        if selector == ".two-factor-input, #txtCodigo" and self._two_factor:
+            return FakeLocator([""], self, selector)
+        if selector == ".two-factor-error" and self._two_factor_error:
+            return FakeLocator(["Codigo invalido"], self, selector)
         return FakeLocator([], self, selector)
 
     def expect_download(self, timeout=30000):
@@ -199,9 +206,9 @@ class TestBanescoPortalClient(unittest.TestCase):
 
         self.assertEqual(messages, [{"pdf_content": pdf_bytes}])
         self.assertTrue(browser.closed)
-        self.assertIn(("fill", ".security-answer-input[0]", "Caracas"), page.actions)
-        self.assertIn(("fill", ".security-answer-input[1]", "Max"), page.actions)
-        self.assertIn(("click", "#btnResponder"), page.actions)
+        self.assertIn(("fill", "#txtPrimeraR, #txtSegundaR[0]", "Caracas"), page.actions)
+        self.assertIn(("fill", "#txtPrimeraR, #txtSegundaR[1]", "Max"), page.actions)
+        self.assertEqual(page.actions.count(("click", "#bAceptar")), 2)
         self.assertIn(("expect_download",), page.actions)
 
     def test_portal_client_skips_security_step_when_not_prompted(self):
@@ -227,8 +234,11 @@ class TestBanescoPortalClient(unittest.TestCase):
         messages = client.fetch_new_messages()
 
         self.assertEqual(messages, [{"pdf_content": pdf_bytes}])
-        self.assertNotIn(("click", "#btnResponder"), page.actions)
-        self.assertIn(("click", "text=Estados de Cuenta"), page.actions)
+        self.assertNotIn(("click", "#bAceptar"), page.actions[4:])
+        self.assertIn(
+            ("click", 'a[href="/Mantis/WebSite/EstadoDeCuentaElectronico/Consultar.aspx"]'),
+            page.actions,
+        )
         self.assertIn(("expect_download",), page.actions)
 
     def test_portal_client_aborts_without_retry_on_unknown_security_question(self):
@@ -258,8 +268,11 @@ class TestBanescoPortalClient(unittest.TestCase):
             [a for a in page.actions if a[0] == "goto"],
             [("goto", "https://www.banesconline.com/mantis/Website/Login.aspx")],
         )
-        self.assertNotIn(("click", "#btnResponder"), page.actions)
-        self.assertNotIn(("click", "text=Estados de Cuenta"), page.actions)
+        self.assertNotIn(("click", "#bAceptar"), page.actions[4:])
+        self.assertNotIn(
+            ("click", 'a[href="/Mantis/WebSite/EstadoDeCuentaElectronico/Consultar.aspx"]'),
+            page.actions,
+        )
 
     def test_portal_client_aborts_without_retry_when_security_answer_is_rejected(self):
         page = FakePage(
@@ -288,9 +301,159 @@ class TestBanescoPortalClient(unittest.TestCase):
 
         self.assertEqual(messages, [])
         self.assertTrue(browser.closed)
-        self.assertEqual(page.actions.count(("click", "#btnResponder")), 1)
-        self.assertNotIn(("click", "text=Estados de Cuenta"), page.actions)
-        self.assertNotIn(("expect_download",), page.actions)
+        self.assertEqual(page.actions.count(("click", "#bAceptar")), 2)
+        self.assertNotIn(
+            ("click", 'a[href="/Mantis/WebSite/EstadoDeCuentaElectronico/Consultar.aspx"]'),
+            page.actions,
+        )
+
+    def test_portal_client_completes_2fa_with_email_otp_and_downloads_pdf(self):
+        pdf_bytes = b"%PDF-1.4 statement after email otp"
+        page = FakePage(pdf_bytes, two_factor=True)
+        browser = FakeBrowser(page)
+
+        @contextmanager
+        def fake_browser_factory():
+            try:
+                yield browser
+            finally:
+                browser.close()
+
+        client = BanescoPortalClient(
+            portal_url="https://www.banesconline.com/mantis/Website/Login.aspx",
+            username="usuario_demo",
+            password="clave_demo",
+            browser_factory=fake_browser_factory,
+            two_factor_code_provider=lambda: "482913",
+        )
+
+        messages = client.fetch_new_messages()
+
+        self.assertEqual(messages, [{"pdf_content": pdf_bytes}])
+        self.assertIn(("fill", ".two-factor-input, #txtCodigo[0]", "482913"), page.actions)
+        self.assertIn(("click", ".two-factor-submit, #btnValidarCodigo"), page.actions)
+        self.assertIn(("expect_download",), page.actions)
+
+    def test_portal_client_skips_2fa_step_when_not_prompted(self):
+        pdf_bytes = b"%PDF-1.4 statement without 2fa"
+        page = FakePage(pdf_bytes, two_factor=False)
+        browser = FakeBrowser(page)
+        provider_called = []
+
+        @contextmanager
+        def fake_browser_factory():
+            try:
+                yield browser
+            finally:
+                browser.close()
+
+        client = BanescoPortalClient(
+            portal_url="https://www.banesconline.com/mantis/Website/Login.aspx",
+            username="usuario_demo",
+            password="clave_demo",
+            browser_factory=fake_browser_factory,
+            two_factor_code_provider=lambda: provider_called.append(True) or "482913",
+        )
+
+        messages = client.fetch_new_messages()
+
+        self.assertEqual(messages, [{"pdf_content": pdf_bytes}])
+        self.assertEqual(provider_called, [])
+        self.assertNotIn(("click", ".two-factor-submit, #btnValidarCodigo"), page.actions)
+        self.assertIn(("expect_download",), page.actions)
+
+    def test_portal_client_completes_2fa_with_totp_and_downloads_pdf(self):
+        pdf_bytes = b"%PDF-1.4 statement after totp"
+        secret = "JBSWY3DPEHPK3PXP"
+        page = FakePage(pdf_bytes, two_factor=True)
+        browser = FakeBrowser(page)
+
+        @contextmanager
+        def fake_browser_factory():
+            try:
+                yield browser
+            finally:
+                browser.close()
+
+        client = BanescoPortalClient(
+            portal_url="https://www.banesconline.com/mantis/Website/Login.aspx",
+            username="usuario_demo",
+            password="clave_demo",
+            browser_factory=fake_browser_factory,
+            two_factor_code_provider=lambda: generate_totp_code(secret),
+        )
+
+        messages = client.fetch_new_messages()
+
+        self.assertEqual(messages, [{"pdf_content": pdf_bytes}])
+        fill_actions = [a for a in page.actions if a[0] == "fill" and a[1] == ".two-factor-input, #txtCodigo[0]"]
+        self.assertEqual(len(fill_actions), 1)
+        self.assertEqual(len(fill_actions[0][2]), 6)
+        self.assertTrue(fill_actions[0][2].isdigit())
+        self.assertIn(("click", ".two-factor-submit, #btnValidarCodigo"), page.actions)
+        self.assertIn(("expect_download",), page.actions)
+
+    def test_portal_client_skips_2fa_step_when_not_prompted(self):
+        pdf_bytes = b"%PDF-1.4 statement without 2fa"
+        page = FakePage(pdf_bytes, two_factor=False)
+        browser = FakeBrowser(page)
+        provider_called = []
+
+        @contextmanager
+        def fake_browser_factory():
+            try:
+                yield browser
+            finally:
+                browser.close()
+
+        client = BanescoPortalClient(
+            portal_url="https://www.banesconline.com/mantis/Website/Login.aspx",
+            username="usuario_demo",
+            password="clave_demo",
+            browser_factory=fake_browser_factory,
+            two_factor_code_provider=lambda: provider_called.append(True) or "482913",
+        )
+
+        messages = client.fetch_new_messages()
+
+        self.assertEqual(messages, [{"pdf_content": pdf_bytes}])
+        self.assertEqual(provider_called, [])
+        self.assertNotIn(("click", ".two-factor-submit, #btnValidarCodigo"), page.actions)
+        self.assertIn(("expect_download",), page.actions)
+
+    def test_portal_client_aborts_without_retry_on_missing_2fa_config_timeout_or_rejection(self):
+        scenarios = [
+            ("missing_config", None, False, 0),
+            ("timeout", lambda: None, False, 0),
+            ("rejection", lambda: "123456", True, 1),
+        ]
+        for name, provider, error_flag, expected_submits in scenarios:
+            page = FakePage(b"%PDF-1.4 unused", two_factor=True, two_factor_error=error_flag)
+            browser = FakeBrowser(page)
+
+            @contextmanager
+            def fake_browser_factory(b=browser):
+                try:
+                    yield b
+                finally:
+                    b.close()
+
+            client = BanescoPortalClient(
+                portal_url="https://www.banesconline.com/mantis/Website/Login.aspx",
+                username="usuario_demo",
+                password="clave_demo",
+                browser_factory=fake_browser_factory,
+                two_factor_code_provider=provider,
+            )
+
+            with self.subTest(scenario=name):
+                self.assertEqual(client.fetch_new_messages(), [])
+                self.assertTrue(browser.closed)
+                self.assertEqual(
+                    page.actions.count(("click", ".two-factor-submit, #btnValidarCodigo")),
+                    expected_submits,
+                )
+                self.assertNotIn(("expect_download",), page.actions)
 
 
 if __name__ == "__main__":

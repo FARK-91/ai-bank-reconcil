@@ -38,6 +38,17 @@ Modelo de permisos o roles: No aplica en el MVP.
 
 Offline o sincronización: No aplica en el MVP.
 
+Regla de arquitectura obligatoria — Puertos Puros (Preparación Core Protegido)
+
+Toda la lógica de alto valor (*core*) debe vivir desacoplada detrás de interfaces/puertos puros en Python que reciban y devuelvan **únicamente modelos Pydantic**, sin importar drivers de base de datos, sesiones SQL ni clientes ERP dentro de esos módulos.
+
+Aplicación en este repositorio (Track A — MVP 1 Ingesta):
+- Continuar sin interrupción con el cierre de la Historia #4 (BanescOnline).
+- Una vez cerrada la Historia #4, encapsular los parsers locales de extractos (ej. `parse_banesco_pdf_movements`), la generación de Markdown y el fallback de IA detrás del puerto puro `StatementExtractionPort`.
+- Criterio de verificación en `/code-review`: ningún archivo dentro de los módulos *core* (`core_parsing`, `core_reconciliation`, `core_agent`) puede importar `psycopg`, `sqlalchemy`, `xmlrpc` ni `playwright`.
+
 Metodología
 
 Flujo manual basado en hola-ai: /backlog → /story → /pair. No inventar requisitos, priorizar la solución más simple que funcione y detenerse en cada punto de control para aprobación.
+
+- **Registro obligatorio de revisiones (`/code-review`):** guardar cada revisión dentro del directorio `code-review/` con el nombre `review-XX.md` correspondiente a su implementación (`implementation/implement-XX.md`) y su historia (`story/story-XX.md`).

@@ -51,7 +51,7 @@ def sync_banesco_txt(imap_client, ai_client, odoo_client, journal_id, local_pdf_
                             movements.extend(extracted)
         else:
             txt_content = message.get("txt_content")
-            if not txt_content:
+            if not txt_content or not txt_content.strip():
                 print(f"[SYNC] Mensaje {idx}/{total_messages}: sin adjunto TXT/PDF, omitido.", flush=True)
                 continue
             markdown = txt_to_markdown(txt_content)

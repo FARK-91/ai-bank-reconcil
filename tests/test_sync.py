@@ -444,6 +444,69 @@ class TestSyncBanescoTxt(unittest.TestCase):
         self.assertEqual(ai.received_markdown, [])
         self.assertEqual(odoo.created, [])
 
+    def test_sync_creates_no_odoo_lines_when_2fa_fails(self):
+        from contextlib import contextmanager
+        from src.banesco_portal import BanescoPortalClient
+
+        class _Locator:
+            def __init__(self, items):
+                self._items = items
+
+            def count(self):
+                return len(self._items)
+
+            def nth(self, index):
+                class _Item:
+                    def fill(self_inner, value):
+                        pass
+
+                return _Item()
+
+        class _FailTwoFactorPage:
+            def goto(self, url, timeout=30000):
+                pass
+
+            def fill(self, selector, value):
+                pass
+
+            def click(self, selector):
+                pass
+
+            def locator(self, selector):
+                if selector == ".two-factor-input, #txtCodigo":
+                    return _Locator([""])
+                return _Locator([])
+
+        class _Browser:
+            def new_page(self):
+                return _FailTwoFactorPage()
+
+            def close(self):
+                pass
+
+        @contextmanager
+        def fake_browser_factory():
+            browser = _Browser()
+            try:
+                yield browser
+            finally:
+                browser.close()
+
+        portal = BanescoPortalClient(
+            portal_url="https://www.banesconline.com/mantis/Website/Login.aspx",
+            username="usuario_demo",
+            password="clave_demo",
+            browser_factory=fake_browser_factory,
+            two_factor_code_provider=lambda: None,
+        )
+        ai = FakeAiClient([])
+        odoo = FakeOdooClient()
+
+        created_count = sync_banesco_txt(portal, ai, odoo, journal_id=7)
+
+        self.assertEqual(created_count, 0)
+        self.assertEqual(odoo.created, [])
+
 
 if __name__ == "__main__":
     unittest.main()

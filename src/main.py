@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import imaplib
 import json
 import os
@@ -11,6 +12,7 @@ from src.banesco_parser import parse_banesco_pdf_movements
 from src.banesco_portal import BanescoPortalClient
 from src.imap_adapter import ImapClient
 from src.odoo_adapter import OdooClient
+from src.otp_provider import generate_totp_code
 from src.sync import sync_banesco_txt
 
 
@@ -83,6 +85,16 @@ def parse_security_questions(env):
     return parsed
 
 
+def parse_2fa_settings(env):
+    return {
+        "method": (env.get("BANESCO_2FA_METHOD") or "").strip().lower(),
+        "otp_sender": (env.get("BANESCO_2FA_OTP_SENDER") or "").strip(),
+        "otp_subject": (env.get("BANESCO_2FA_OTP_SUBJECT") or "").strip(),
+        "timeout_seconds": int(env.get("BANESCO_2FA_TIMEOUT_SECONDS") or "90"),
+        "totp_secret": (env.get("BANESCO_2FA_TOTP_SECRET") or "").strip(),
+    }
+
+
 def build_banesco_source(env, imap_factory, portal_factory):
     if _is_truthy(env.get("BANESCO_USE_PORTAL", "false")):
         return portal_factory()
@@ -102,12 +114,37 @@ def run_once():
 
     def _make_portal():
         url = os.environ["BANESCO_PORTAL_URL"]
+        two_factor = parse_2fa_settings(os.environ)
+        provider = None
+        if two_factor["method"] == "totp":
+            provider = lambda: generate_totp_code(two_factor["totp_secret"])
+        elif two_factor["method"] == "email":
+            started_at = datetime.now(timezone.utc)
+
+            def _fetch_email_otp():
+                conn = _connect_imap()
+                try:
+                    mailbox = os.environ.get("IMAP_MAILBOX", "INBOX")
+                    return ImapClient(conn, mailbox=mailbox).fetch_otp_code(
+                        sender_filter=two_factor["otp_sender"],
+                        subject_filter=two_factor["otp_subject"],
+                        since_timestamp=started_at,
+                        timeout_seconds=two_factor["timeout_seconds"],
+                    )
+                finally:
+                    try:
+                        conn.logout()
+                    except Exception:
+                        pass
+
+            provider = _fetch_email_otp
         print(f"[PORTAL] Modo portal activado para Banesco ({url}).", flush=True)
         return BanescoPortalClient(
             portal_url=url,
             username=os.environ["BANESCO_PORTAL_USER"],
             password=os.environ["BANESCO_PORTAL_PASSWORD"],
             security_answers=parse_security_questions(os.environ),
+            two_factor_code_provider=provider,
         )
 
     try:
