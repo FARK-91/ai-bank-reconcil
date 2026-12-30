@@ -405,20 +405,27 @@ class TestSyncBanescoTxt(unittest.TestCase):
 
                 return _Item()
 
+            def fill(self, value):
+                pass
+
+            def click(self):
+                pass
+
+        class _FailSecurityFrame:
+            def locator(self, selector):
+                if selector == "#lblPrimeraP, #lblSegundaP":
+                    return _Locator(["¿Pregunta no configurada?"])
+                return _Locator([])
+
         class _FailSecurityPage:
             def goto(self, url, timeout=30000):
                 pass
 
-            def fill(self, selector, value):
-                pass
+            def frame_locator(self, selector):
+                return _FailSecurityFrame()
 
             def click(self, selector):
                 pass
-
-            def locator(self, selector):
-                if selector == ".security-question-label":
-                    return _Locator(["¿Pregunta no configurada?"])
-                return _Locator([])
 
         class _Browser:
             def new_page(self):
