@@ -4,7 +4,7 @@ Registro histórico de decisiones y estado del trabajo.
 
 ## Estado actual
 
-🟢 Fase: Historia #4 — `BanescoPortalClient` adaptado al iframe `#ctl00_cp_frmAplicacion`, login multipaso y selectores reales de `AU_ValDNA.aspx` (34/34 pruebas unitarias en verde en Docker) — Pendiente: HTML del menú *Estados de Cuenta* / descarga PDF, validar VM1/VM2, `/code-review` y commit
+🟢 Fase: Historia #5 implementada y pusheada (46/46 pruebas unitarias en verde), `StatementExtractionPort` (`src/core_parsing/`) encapsulado con Pydantic, Gate 0 `treasury-contracts v1.0.0` aprobado y `review-01` aplicado — Pendiente: validación manual VM1/VM2 en portal real (Historia #4/#5) y avanzar a Historia #6 (`/story`)
 
 ## Registro de decisiones
 
@@ -171,4 +171,5 @@ Registro histórico de decisiones y estado del trabajo.
 | 2026-12-30 | Historia #4 (hallazgo real): confirmados selectores de preguntas (`#lblPrimeraP/#lblSegundaP`, `#txtPrimeraR/#txtSegundaR`, `#bAceptar`) y descarga (`#m_11` → `Consultar.aspx` → `#ctl00_cp_wz_ddlmes` → `#ctl00_cp_wz_btnNext`), logging de preguntas no configuradas y fix de `FrameLocator` (33/33 pruebas en verde). Orden real confirmado: `#txtUsuario` → `#bAceptar` → **preguntas de seguridad** → `#txtClave` → `#bAceptar`. VM1 en espera | En pausa |
 | 2026-12-29 | Aprobación de estrategia Dual-Track (`plan-tesoreria.md`): arranque en paralelo de Track B (MVP 2 — Webapp + Agente IA + Conciliación Transaccional) con equipo independiente; alcance de Track A (MVP 1) sin cambios y definición de puntos de convergencia Gate 0 | Registrado |
 | 2026-12-29 | Historia #4 (`/pair`): adaptación de `BanescoPortalClient` a `frame_locator("#ctl00_cp_frmAplicacion")`, login multipaso (`#txtUsuario` → `#bAceptar` → `#txtClave` → `#bAceptar`) y selectores reales de `AU_ValDNA.aspx` (`#lblPrimeraP, #lblSegundaP`, `#txtPrimeraR, #txtSegundaR`, `#bAceptar`); 34/34 pruebas en verde en Docker | En progreso |
-| 2026-12-30 | Registro de gobernanza Gate 0 y repositorio `treasury-contracts` (`validacion-track-a.md`) para futuras Historias #9, #10 y #11: esquema `ingestion` propiedad de Track A, 5 puntos de validación del PR y aislamiento de diarios en Odoo Staging | Registrado |
+| 2026-12-30 | Historia #5 (`story-05`) implementada (`/pair`), `StatementExtractionPort` en `src/core_parsing/` (`pydantic>=2.0`, `pyotp`), `review-01` aplicado, conflictos de merge resueltos, **46/46 pruebas en verde**, commit y push realizados al repo | Completado (push) |
+| 2026-12-30 | Diagnóstico seguro en `BanescoPortalClient`: logs de frames y conteo de preguntas, corte inmediato sin reintentos si algún frame redirige a `Error.aspx` (detectado `CAU/Comunes/Error.aspx?P=1` tras `#txtUsuario` → `#bAceptar`, probable huella `HeadlessChrome` o sesión previa). Pendiente probar `user_agent` estándar en un único intento controlado y avanzar a Historia #6 | En progreso |

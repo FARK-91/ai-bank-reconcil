@@ -77,6 +77,7 @@ class BanescoPortalClient:
     def _answer_security_questions(self, page):
         labels = page.locator(self._selectors["security_question_label"])
         count = labels.count()
+        print(f"[PORTAL] Preguntas de seguridad detectadas: {count}", flush=True)
         if not count:
             return
         questions = [labels.nth(index).inner_text().strip() for index in range(count)]
@@ -144,6 +145,11 @@ class BanescoPortalClient:
                     self._click(target, self._selectors["submit"])
                     if hasattr(page, "wait_for_load_state"):
                         page.wait_for_load_state("networkidle")
+                    if hasattr(page, "frames"):
+                        frame_urls = [f.url for f in page.frames]
+                        print(f"[PORTAL] Frames tras usuario: {frame_urls}", flush=True)
+                        if any("error.aspx" in u.lower() for u in frame_urls):
+                            raise RuntimeError("El portal redirigio a Error.aspx; se aborta de inmediato sin reintentos.")
                     self._answer_security_questions(target)
                     self._fill(target, self._selectors["password"], self._password)
                     self._click(target, self._selectors["submit"])
